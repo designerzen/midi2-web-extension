@@ -16,6 +16,12 @@ MIDI devices <-> desktop app <-- WebSocket --> extension <-> navigator.requestMI
 
 All MIDI travels over the WebSocket. Chrome Native Messaging is used only to start the app, because a WebSocket cannot launch a program.
 
+## Download
+
+Builds for Windows, macOS and Linux, the extension and the library are on the [releases page](https://github.com/designerzen/midi2-web-extension/releases).
+
+To publish a release, set the same `version` in `package.json`, `extension/manifest.json` and `lib/package.json`, commit, then push a matching tag (for example `git tag v0.2.0 && git push origin v0.2.0`). GitHub Actions builds, tests and attaches the files. Pushes and pull requests run the same builds without publishing.
+
 ## Run the Windows build
 
 1. Run `pnpm package`, then open `release/win-unpacked/MIDI 2 Bridge.exe`.

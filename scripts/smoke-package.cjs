@@ -9,13 +9,21 @@ const assert = require('node:assert/strict');
 const { PairingStore } = require('../host/pairing.cjs');
 const { connect, ORIGIN } = require('../tests/helpers.cjs');
 const freePort = () => new Promise(resolve => { const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); }); });
+// The unpacked build that electron-builder leaves beside the installers.
+function packagedApp() {
+  const release = path.resolve(__dirname, '../release'), arm = process.arch === 'arm64' ? '-arm64' : '';
+  if (process.platform === 'win32') return path.join(release, `win${arm}-unpacked/MIDI 2 Bridge.exe`);
+  if (process.platform === 'darwin') return path.join(release, `mac${arm}/MIDI 2 Bridge.app/Contents/MacOS/MIDI 2 Bridge`);
+  return path.join(release, `linux${arm}-unpacked/midi2-bridge`);
+}
 async function main() {
-  const runtime = path.resolve(__dirname, '../release/win-unpacked/MIDI 2 Bridge.exe');
+  const runtime = packagedApp();
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'midi2-package-'));
   const token = new PairingStore(path.join(data, 'pairings.json')).issue(ORIGIN);
   const port = await freePort();
   const env = { ...process.env, MIDI2_BRIDGE_PORT: String(port), MIDI2_BRIDGE_NO_REGISTER: '1' }; delete env.ELECTRON_RUN_AS_NODE; delete env.MIDI2_BRIDGE_MOCK;
-  const child = spawn(runtime, [`--user-data-dir=${data}`, '--hidden'], { env, windowsHide: true });
+  // Build runners have no setuid sandbox helper for an unpacked Linux app.
+  const child = spawn(runtime, [`--user-data-dir=${data}`, '--hidden', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { env, windowsHide: true });
   let stderr = ''; child.stderr.on('data', chunk => stderr += chunk);
   try {
     let client;

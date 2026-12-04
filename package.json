@@ -15,7 +15,8 @@
     "test:browser": "node scripts/smoke-browser.cjs",
     "demo": "node scripts/demo.cjs",
     "package": "electron-builder --dir",
-    "icons": "node scripts/make-icons.cjs"
+    "icons": "node scripts/make-icons.cjs",
+    "dist": "electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.1.0",
@@ -57,10 +58,38 @@
       "output": "release"
     },
     "win": {
-      "icon": "desktop/assets/icon.png"
+      "icon": "desktop/assets/icon.png",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "artifactName": "MIDI-2-Bridge-${version}-${os}-${arch}.${ext}",
+    "nsis": {
+      "include": "desktop/installer.nsh"
+    },
+    "mac": {
+      "icon": "desktop/assets/icon.png",
+      "category": "public.app-category.music",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "linux": {
+      "icon": "desktop/assets/icon.png",
+      "category": "AudioVideo",
+      "executableName": "midi2-bridge",
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ]
     }
   },
   "dependencies": {
     "ws": "^8.23.1"
-  }
+  },
+  "packageManager": "pnpm@12.23.0"
 }

@@ -78,7 +78,8 @@ function applyLauncher() {
   try {
     launcherError = null;
     if (!state.settings.browserLaunch) { launcher.unregister(); return; }
-    const command = [process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()]), '--hidden'];
+    // An AppImage runs from a temporary mount, so register the file the user launched.
+    const command = [process.env.APPIMAGE || process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()]), '--hidden'];
     launcher.register({ directory: path.join(app.getPath('userData'), 'launcher'), command });
   } catch (error) { launcherError = `The browser cannot start this app: ${error.message}`; console.error(launcherError); }
 }

@@ -1,0 +1,109 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Desktop app (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2022, target: --win --x64 }
+          - { name: macos-arm64, os: macos-latest, target: --mac --arm64 }
+          - { name: macos-x64, os: macos-15-intel, target: --mac --x64 }
+          - { name: linux-x64, os: ubuntu-22.04, target: --linux --x64 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux build and display packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev xvfb
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:native
+      - run: pnpm test
+      - run: pnpm check
+      - name: Test the tray app and the extension
+        if: runner.os == 'Windows'
+        run: |
+          pnpm test:desktop
+          pnpm exec playwright install chromium
+          pnpm test:browser
+      - name: Package
+        run: pnpm exec electron-builder ${{ matrix.target }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Check that the packaged app serves native MIDI
+        if: runner.os != 'Linux'
+        run: pnpm test:package
+      - name: Check that the packaged app serves native MIDI (virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm test:package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.name }}
+          path: |
+            release/*.exe
+            release/*.zip
+            release/*.dmg
+            release/*.AppImage
+            release/*.tar.gz
+          if-no-files-found: error
+
+  web:
+    name: Extension and library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Package the extension and the website library
+        run: |
+          mkdir dist
+          version=$(node -p "require('./package.json').version")
+          (cd extension && zip -r "../dist/MIDI-2-Bridge-extension-$version.zip" .)
+          (cd lib && npm pack --pack-destination ../dist)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [app, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        run: |
+          for file in package.json extension/manifest.json lib/package.json; do
+            test "$GITHUB_REF_NAME" = "v$(node -p "require('./$file').version")" || { echo "$file does not match $GITHUB_REF_NAME"; exit 1; }
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        run: |
+          (cd dist && sha256sum * > ../SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS.txt --verify-tag --title "MIDI 2 Bridge $GITHUB_REF_NAME" --notes-file .github/release-notes.md --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
