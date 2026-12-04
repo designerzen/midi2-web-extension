@@ -1,15 +1,15 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, shell, net, clipboard } = require('electron');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const { createBackend } = require('../host/backend.cjs');
 const { BridgeServer } = require('../host/server.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
 const preferences = require('./settings.cjs');
 const launcher = require('./launcher.cjs');
 const { Updates, updateMode } = require('./updater.cjs');
+const { isPage } = require('./trust.cjs');
 const { QUIT_CODE } = require('../shared/protocol.cjs');
-const page = pathToFileURL(path.join(__dirname, 'index.html')).href;
+const page = path.join(__dirname, 'index.html');
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
 const state = { window: null, tray: null, server: null, settings: null, updates: null };
@@ -137,7 +137,7 @@ function status() {
 }
 function handle(channel, action) {
   ipcMain.handle(channel, (event, value) => {
-    if (event.senderFrame?.url !== page) throw new Error('Untrusted renderer');
+    if (!isPage(event.senderFrame?.url, page)) throw new Error('Untrusted renderer');
     return action(value);
   });
 }
@@ -166,7 +166,7 @@ async function start() {
   } });
   window.setMenu(null);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event, url) => { if (url !== page) event.preventDefault(); });
+  window.webContents.on('will-navigate', (event, url) => { if (!isPage(url, page)) event.preventDefault(); });
   window.on('minimize', () => { if (state.settings.minimizeToTray && state.tray) hideWindow(); });
   window.on('close', event => { if (!quitting && state.tray) { event.preventDefault(); hideWindow(); } });
   try {
@@ -177,7 +177,7 @@ async function start() {
   } catch (error) { console.error('System tray unavailable:', error.message); }
   const hidden = state.tray && (state.settings.startInTray || process.argv.includes('--hidden'));
   window.once('ready-to-show', () => { if (hidden) app.dock?.hide(); else window.show(); });
-  window.loadFile(path.join(__dirname, 'index.html'));
+  window.loadFile(page);
   update();
 }
 if (!app.requestSingleInstanceLock()) app.quit();
