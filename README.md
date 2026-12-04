@@ -20,14 +20,25 @@ All MIDI travels over the WebSocket. Chrome Native Messaging is used only to sta
 
 Builds for Windows, macOS and Linux, the extension and the library are on the [releases page](https://github.com/designerzen/midi2-web-extension/releases).
 
-To publish a release, set the same `version` in `package.json`, `extension/manifest.json` and `lib/package.json`, commit, then push a matching tag (for example `git tag v0.2.0 && git push origin v0.2.0`). GitHub Actions builds, tests and attaches the files. Pushes and pull requests run the same builds without publishing.
+To publish a release, set the same `version` in `package.json`, `extension/manifest.json` and `lib/package.json`, commit, then push a matching tag (for example `git tag v0.3.0 && git push origin v0.3.0`). GitHub Actions builds, tests and attaches the files. Pushes and pull requests run the same builds without publishing.
+
+## Updates
+
+The desktop app checks GitHub releases shortly after it starts and every six hours. Turn this off under **Updates** in the app; the button there still checks on demand.
+
+| Installed from | What happens |
+| --- | --- |
+| Windows installer (`.exe`), Linux AppImage | Downloads in the background, then installs when you quit, or immediately with **Restart to update** |
+| macOS, Windows `.zip`, Linux `.tar.gz` | Notifies you and opens the download page |
+
+macOS only lets signed apps replace themselves, and these builds are unsigned. On Windows, `pnpm test:update` installs a real build in a temporary folder and checks that it upgrades itself; it skips machines where the app is already installed. Downloads are checked against the hash in the release's `latest.yml`, but without code signing the update is only as trustworthy as the GitHub account that publishes it. A release needs `latest.yml`, `latest-linux.yml` and the `.blockmap` file attached, which the workflow does. Versions before 0.3.0 have no updater.
 
 ## Run the Windows build
 
 1. Run `pnpm package`, then open `release/win-unpacked/MIDI 2 Bridge.exe`.
 2. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select the `extension` directory (a packaged copy is in `release/win-unpacked/resources/extension`).
-3. Open the extension popup and click **Start and connect to desktop app**. Check that the app shows the same six-digit code, then click **Allow** there. This is needed once per browser profile.
-4. Visit an HTTPS or localhost website, open the popup, choose **Enable MIDI for this site**, and reload. Approve System Exclusive only when required.
+3. Open the extension popup and click **Connect**. Check that the app shows the same six-digit code, then click **Allow** there. This is needed once per browser profile.
+4. Visit an HTTPS or localhost website, open the popup, choose **Enable MIDI on this site**, then **Reload page**. Approve System Exclusive only when required.
 
 Run the app once yourself: it then registers a small launcher for the current user (Chrome, Edge and Chromium), so the extension can start it hidden in the tray when an approved website needs MIDI. If you quit the app from the tray, websites will not reopen it until you use the popup button, start the app, or restart the browser. Untick **Let the browser extension start this app** to remove the registration; do this before deleting the app. The extension has a fixed ID, so no ID needs copying.
 

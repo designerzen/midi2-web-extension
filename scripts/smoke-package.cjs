@@ -21,7 +21,7 @@ async function main() {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'midi2-package-'));
   const token = new PairingStore(path.join(data, 'pairings.json')).issue(ORIGIN);
   const port = await freePort();
-  const env = { ...process.env, MIDI2_BRIDGE_PORT: String(port), MIDI2_BRIDGE_NO_REGISTER: '1' }; delete env.ELECTRON_RUN_AS_NODE; delete env.MIDI2_BRIDGE_MOCK;
+  const env = { ...process.env, MIDI2_BRIDGE_PORT: String(port), MIDI2_BRIDGE_NO_REGISTER: '1', MIDI2_BRIDGE_NO_UPDATE: '1' }; delete env.ELECTRON_RUN_AS_NODE; delete env.MIDI2_BRIDGE_MOCK;
   // Build runners have no setuid sandbox helper for an unpacked Linux app.
   const child = spawn(runtime, [`--user-data-dir=${data}`, '--hidden', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { env, windowsHide: true });
   let stderr = ''; child.stderr.on('data', chunk => stderr += chunk);

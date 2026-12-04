@@ -1,3 +1,9 @@
-:root{font:14px system-ui;color-scheme:dark light}body{width:310px;padding:16px;margin:0}h1{font-size:20px;margin-top:0}#origin{overflow-wrap:anywhere}button{display:block;width:100%;padding:10px;margin-top:10px;cursor:pointer}label{display:block;margin-top:16px}.hint{font-size:12px;opacity:.7;line-height:1.5}#message{white-space:pre-wrap}button:focus-visible,input:focus-visible{outline:3px solid #638dff;outline-offset:2px}
-
-h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;opacity:.7;margin:0 0 6px}section{border-top:1px solid #8884;padding-top:12px;margin-top:12px}summary{cursor:pointer;margin-top:10px}.row{display:flex;gap:8px;align-items:center}.row input{flex:1;min-width:0;padding:8px}.row button{width:auto;margin:0}#link{overflow-wrap:anywhere}
+:root{color-scheme:dark;font:14px/1.45 system-ui;background:#10151d;color:#eaf0f8}body{width:290px;padding:14px;margin:0}p{margin:8px 0;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:9px}h1{font-size:15px;margin:0}.dot{width:10px;height:10px;border-radius:50%;background:#6b7a90}.dot.good{background:#5bd68a}.dot.wait{background:#f2c14e}.dot.bad{background:#ff7676}
+#link,#status,.muted{color:#a3b2c6}#code{font-size:28px;font-weight:600;letter-spacing:.14em;text-align:center}
+section{background:#18202c;border-radius:10px;padding:10px 12px;margin:12px 0}#origin{font-weight:600;margin:0}#status{margin:2px 0 8px}
+button{display:block;width:100%;border:0;border-radius:6px;background:#2a374a;color:inherit;padding:8px;margin-top:8px;font:inherit;cursor:pointer}button:hover{background:#35455d}button.primary{background:#bfd3ff;color:#152239}
+details{margin-top:10px}summary{cursor:pointer;color:#a3b2c6;font-size:12px}label{display:flex;align-items:center;gap:8px;padding:4px 0}#devices{padding-left:22px}
+.row{display:flex;gap:8px;margin-top:8px}.row input{flex:1;min-width:0;border:1px solid #3b4a60;border-radius:6px;background:#10151d;color:inherit;padding:6px 8px;font:inherit}.row button{width:auto;margin:0;padding:6px 14px}
+#pair:not([hidden])~#site button.primary{background:#2a374a;color:inherit}
+#message{color:#ffb4b4}#message:empty{display:none}[hidden]{display:none!important}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #8babff;outline-offset:2px}

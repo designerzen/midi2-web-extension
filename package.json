@@ -1,6 +1,6 @@
 {
   "name": "midi2-web-extension",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Tray-resident native MIDI 2.0 bridge for websites",
   "main": "desktop/main.cjs",
@@ -16,7 +16,8 @@
     "demo": "node scripts/demo.cjs",
     "package": "electron-builder --dir",
     "icons": "node scripts/make-icons.cjs",
-    "dist": "electron-builder --publish never"
+    "dist": "electron-builder --publish never",
+    "test:update": "node scripts/smoke-update.cjs"
   },
   "devDependencies": {
     "electron": "45.1.0",
@@ -86,9 +87,17 @@
         "AppImage",
         "tar.gz"
       ]
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "designerzen",
+        "repo": "midi2-web-extension"
+      }
+    ]
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ws": "^8.23.1"
   },
   "packageManager": "pnpm@12.23.0"

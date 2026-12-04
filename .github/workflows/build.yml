@@ -52,6 +52,11 @@ jobs:
       - name: Check that the packaged app serves native MIDI (virtual display)
         if: runner.os == 'Linux'
         run: xvfb-run -a pnpm test:package
+      - name: Check that the installed Windows app updates itself
+        if: runner.os == 'Windows'
+        run: pnpm test:update
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.name }}
@@ -61,6 +66,9 @@ jobs:
             release/*.dmg
             release/*.AppImage
             release/*.tar.gz
+            release/*.exe.blockmap
+            release/latest.yml
+            release/latest-linux.yml
           if-no-files-found: error
 
   web:
@@ -101,6 +109,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Check that installed apps will find this release
+        run: test -f dist/latest.yml && test -f dist/latest-linux.yml && ls dist/*.exe.blockmap
       - name: Create the release
         run: |
           (cd dist && sha256sum * > ../SHA256SUMS.txt)

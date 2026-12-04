@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, shell, net, clipboard } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createBackend } = require('../host/backend.cjs');
@@ -7,13 +7,14 @@ const { BridgeServer } = require('../host/server.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
 const preferences = require('./settings.cjs');
 const launcher = require('./launcher.cjs');
+const { Updates, updateMode } = require('./updater.cjs');
 const { QUIT_CODE } = require('../shared/protocol.cjs');
 const page = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
-const state = { window: null, tray: null, server: null, settings: null };
+const state = { window: null, tray: null, server: null, settings: null, updates: null };
 let backend, backendError = null, store, settingsFile, quitting = false, updating = false;
-let changing = Promise.resolve(), launcherError = null;
+let changing = Promise.resolve(), launcherError = null, stopping = null, drained = false;
 // Tests and demo mode must not change which app the user's browsers start.
 const mayRegister = !smoke && !mock && process.env.MIDI2_BRIDGE_NO_REGISTER !== '1';
 
@@ -54,6 +55,7 @@ function update() {
       { label: 'Minimise to tray', type: 'checkbox', checked: state.settings.minimizeToTray, click: item => changeSettings({ minimizeToTray: item.checked }) },
       { label: 'Start in tray', type: 'checkbox', checked: state.settings.startInTray, click: item => changeSettings({ startInTray: item.checked }) },
       { type: 'separator' },
+      ...(state.updates.mode === 'off' ? [] : [{ label: state.updates.action() || updateProgress(), enabled: !!state.updates.action(), click: () => runUpdate() }]),
       { label: 'Quit', click: () => app.quit() }
     ]));
   });
@@ -73,6 +75,13 @@ async function startServer() {
   try { await server.start(); } catch (error) { console.error(error.message); }
   if (quitting) await server.stop();
 }
+// Releases held notes and sustain, and tells browsers this quit was deliberate. The
+// limit keeps a stray connection to the port from holding the app open.
+function shutDown() {
+  return stopping ||= Promise.race([state.server.stop(QUIT_CODE), new Promise(resolve => setTimeout(resolve, 2000))])
+    .catch(error => console.error(error.message));
+}
+async function resume() { stopping = null; await startServer(); }
 function applyLauncher() {
   if (!mayRegister) return;
   try {
@@ -82,6 +91,24 @@ function applyLauncher() {
     const command = [process.env.APPIMAGE || process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()]), '--hidden'];
     launcher.register({ directory: path.join(app.getPath('userData'), 'launcher'), command });
   } catch (error) { launcherError = `The browser cannot start this app: ${error.message}`; console.error(launcherError); }
+}
+const updateProgress = () => state.updates.current.state === 'downloading' ? `Downloading update… ${state.updates.current.percent}%` : 'Checking for updates…';
+const runUpdate = () => state.updates.act().catch(error => console.error('Update:', error.message));
+function createUpdates() {
+  const mode = updateMode({ packaged: app.isPackaged, platform: process.platform, execPath: process.execPath, env: process.env });
+  const autoUpdater = mode === 'install' ? require('electron-updater').autoUpdater : null;
+  // A new AppImage has a new file name, which the browser launcher must follow.
+  autoUpdater?.on('appimage-filename-updated', file => { process.env.APPIMAGE = file; applyLauncher(); });
+  const updates = state.updates = new Updates({ mode, version: app.getVersion(), autoUpdater, fetch: (url, options) => net.fetch(url, options), openPage: url => shell.openExternal(url),
+    // The installer starts before the app quits, so browsers must already know not to relaunch it.
+    prepare: shutDown, resume });
+  updates.on('change', update);
+  updates.on('found', found => {
+    if (!Notification.isSupported()) return;
+    const body = found.state === 'ready' ? 'It installs when you quit, or restart now from the tray menu.' : 'Open MIDI 2 Bridge to download it.';
+    const notification = new Notification({ title: `MIDI 2 Bridge ${found.next} is ${found.state === 'ready' ? 'ready to install' : 'available'}`, body });
+    notification.on('click', showWindow); notification.show();
+  });
 }
 // One change at a time: overlapping port changes would leave an untracked server listening.
 function changeSettings(patch) {
@@ -95,6 +122,7 @@ async function applySettings(patch) {
   preferences.save(settingsFile, state.settings);
   if (app.isPackaged && state.settings.launchAtLogin !== previous.launchAtLogin) app.setLoginItemSettings({ openAtLogin: state.settings.launchAtLogin, args: ['--hidden'] });
   if (state.settings.browserLaunch !== previous.browserLaunch) applyLauncher();
+  if (state.settings.autoUpdate !== previous.autoUpdate) state.updates.automatic(state.settings.autoUpdate);
   if (state.settings.port !== previous.port && !quitting) { await state.server.stop(); await startServer(); }
   update(); return state.settings;
 }
@@ -105,7 +133,7 @@ function status() {
     try { capabilities = backend.getCapabilities(); inputs = backend.getUmpInputs(); outputs = backend.getUmpOutputs(); }
     catch (error) { capabilities = { backend: 'Unavailable', error: error.message }; }
   }
-  return { capabilities, inputs, outputs, mock, server: state.server.status(), settings: state.settings, packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
+  return { capabilities, inputs, outputs, mock, server: state.server.status(), settings: state.settings, updates: state.updates.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
 }
 function handle(channel, action) {
   ipcMain.handle(channel, (event, value) => {
@@ -120,17 +148,20 @@ async function start() {
   store = new PairingStore(path.join(data, 'pairings.json'));
   try { backend = createBackend({ mock }); }
   catch (error) { backendError = error.message; console.error('Native MIDI backend unavailable:', error.message); }
+  createUpdates();
   await startServer();
   applyLauncher();
+  state.updates.automatic(state.settings.autoUpdate);
   handle('status', status);
   handle('approve', id => state.server.approve(id));
   handle('deny', id => state.server.deny(id));
   handle('revoke', origin => state.server.revoke(origin));
   handle('settings', changeSettings);
-  handle('extension-folder', () => shell.openPath(extensionFolder()));
-  handle('hide', hideWindow);
+  handle('extension-folder', async () => { const problem = await shell.openPath(extensionFolder()); if (problem) throw new Error(problem); });
+  handle('copy-extensions-address', () => clipboard.writeText('chrome://extensions'));
+  handle('update', () => state.updates.act());
   const icon = path.join(__dirname, 'assets/icon.png');
-  const window = state.window = new BrowserWindow({ show: false, width: 820, height: 760, minWidth: 520, title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
+  const window = state.window = new BrowserWindow({ show: false, width: 440, height: 640, minWidth: 380, minHeight: 420, useContentSize: true, backgroundColor: '#10151d', title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
     preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true
   } });
   window.setMenu(null);
@@ -156,10 +187,15 @@ else {
   app.on('second-instance', (_event, argv) => { if (!argv.includes('--hidden')) showWindow(); });
   app.on('activate', showWindow);
   app.on('window-all-closed', () => { if (!state.tray) app.quit(); });
-  app.on('before-quit', () => { quitting = true; });
-  // Releases held notes and sustain, and tells browsers this quit was deliberate.
-  // stop() does both before its first await, so quitting need not be delayed.
-  app.on('will-quit', () => { state.server?.stop(QUIT_CODE).catch(error => console.error(error.message)); state.tray?.destroy(); });
+  // A connected browser must receive the quit code before the process ends, or it could
+  // restart the app while an update is installing. So quit once the sockets have closed.
+  app.on('before-quit', event => {
+    quitting = true;
+    if (drained || !state.server?.connections.size) return;
+    event.preventDefault();
+    shutDown().then(() => { drained = true; app.quit(); });
+  });
+  app.on('will-quit', () => { if (state.server) shutDown(); state.tray?.destroy(); });
   app.whenReady().then(start).catch(error => { console.error(error); app.exit(1); });
 }
 module.exports = { state };

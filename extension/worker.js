@@ -140,7 +140,7 @@ chrome.runtime.onConnect.addListener(port => {
         if (disposed) return;
         if (!message || !Number.isSafeInteger(message.id) || !['connect', 'open', 'close', 'send', 'clear', 'clock', 'ports', 'disconnect'].includes(message.op)) throw new Error('Invalid bridge request');
         const grant = await grantFor(origin);
-        if (!grant) throw new Error('Enable MIDI for this site using the extension popup, then reload');
+        if (!grant) throw new Error('Enable MIDI on this site using the extension popup, then reload');
         if (message.op === 'connect') await ensure();
         let client = clients.get(message.access);
         if (message.op === 'connect') {

@@ -23,7 +23,7 @@ async function main() {
   const run = code => page.executeJavaScript(code);
   assert.ok(tray && !tray.isDestroyed(), 'tray icon was not created');
   assert.equal(await run('typeof require'), 'undefined');
-  await until(async () => (await run('document.querySelector("#server").textContent')).includes(String(server.port)), 'server status');
+  await until(async () => (await run('document.querySelector("#server").textContent')).startsWith('Ready'), 'server status');
   const client = await connect(server.port);
   const pairing = await client.next(message => message.type === 'pairing');
   await until(async () => (await run('document.querySelector("#pending").textContent')).includes(pairing.code), 'pairing request');

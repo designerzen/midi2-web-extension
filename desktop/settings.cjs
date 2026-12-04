@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DEFAULT_PORT } = require('../shared/protocol.cjs');
-const DEFAULTS = Object.freeze({ port: DEFAULT_PORT, minimizeToTray: true, startInTray: false, launchAtLogin: false, browserLaunch: true });
+const DEFAULTS = Object.freeze({ port: DEFAULT_PORT, minimizeToTray: true, startInTray: false, launchAtLogin: false, browserLaunch: true, autoUpdate: true });
 const validPort = port => Number.isInteger(port) && port >= 1024 && port <= 65535;
 // Keeps only known settings with usable values.
 function clean(values) {
