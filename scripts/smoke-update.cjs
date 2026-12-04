@@ -15,6 +15,7 @@ const { QUIT_CODE } = require('../shared/protocol.cjs');
 const { connect, ORIGIN } = require('../tests/helpers.cjs');
 const root = path.resolve(__dirname, '..'), output = path.join(root, 'release/update-test');
 const NEXT = '99.0.0', CACHE = 'midi2-bridge-update-test';
+const progress = [];
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const freePort = () => new Promise(resolve => { const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); }); });
 // reg exits 1 when nothing matches. Anything else means the check did not happen, and
@@ -26,6 +27,7 @@ function registry(...args) {
 }
 const installed = () => registry('query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'MIDI 2 Bridge', '/d').includes('DisplayName');
 async function until(what, test, timeout = 120000) {
+  progress.push(what);
   for (const end = Date.now() + timeout; ; await delay(500)) {
     const value = await test();
     if (value) return value;
@@ -100,4 +102,10 @@ async function main() {
     for (const folder of [temporary, ...caches]) fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => {
+  console.error(error);
+  // Shown on the run's summary page, which is readable without the full log.
+  const report = String(error.stack || error).slice(0, 1500).replace(/[%\r\n]/g, character => encodeURIComponent(character));
+  if (process.env.GITHUB_ACTIONS) console.log(`::error::Update test, after waiting for ${progress.join(', ') || 'nothing'}: ${report}`);
+  process.exitCode = 1;
+});
