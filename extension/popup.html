@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MIDI 2 Bridge</title><link rel="stylesheet" href="popup.css"></head>
+<body><h1>MIDI 2 Bridge</h1>
+<section aria-labelledby="app-title"><h2 id="app-title">Desktop app</h2><p id="link" role="status">Checking…</p><button id="pair" type="button" hidden>Start and connect to desktop app</button>
+<details><summary>Connection settings</summary><label for="port">WebSocket port on this computer</label><div class="row"><input id="port" type="number" min="1024" max="65535"><button id="save-port" type="button">Save</button></div></details></section>
+<section aria-labelledby="site-title"><h2 id="site-title">This website</h2><p id="origin">Loading current site…</p><p id="status" role="status"></p>
+<label><input type="checkbox" id="all-devices" checked> Allow all MIDI devices</label><button id="load-devices" type="button">Choose specific devices</button><div id="devices"></div>
+<label><input type="checkbox" id="sysex"> Allow System Exclusive messages</label><p class="hint">Enable this only for sites you trust with device configuration.</p>
+<button id="enable">Enable MIDI for this site</button><button id="disable">Disable MIDI for this site</button>
+<p class="hint">Reload the page after enabling. Access covers the selected devices and this site's top-level page.</p></section><p id="message" role="alert"></p><script src="popup.js"></script></body></html>

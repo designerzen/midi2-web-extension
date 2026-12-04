@@ -1,0 +1,66 @@
+{
+  "name": "midi2-web-extension",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Tray-resident native MIDI 2.0 bridge for websites",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "node scripts/run-electron.cjs .",
+    "start:mock": "node scripts/start-mock.cjs",
+    "build:native": "node-gyp rebuild",
+    "test": "node --test tests/*.test.cjs",
+    "check": "node scripts/check.cjs",
+    "test:desktop": "node scripts/run-electron.cjs scripts/smoke-desktop.cjs",
+    "test:package": "node scripts/smoke-package.cjs",
+    "test:browser": "node scripts/smoke-browser.cjs",
+    "demo": "node scripts/demo.cjs",
+    "package": "electron-builder --dir",
+    "icons": "node scripts/make-icons.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.1.0",
+    "electron-builder": "26.18.0",
+    "node-gyp": "13.1.0",
+    "playwright": "^1.64.1"
+  },
+  "build": {
+    "asar": false,
+    "npmRebuild": false,
+    "appId": "org.midi2bridge.desktop",
+    "productName": "MIDI 2 Bridge",
+    "files": [
+      "desktop/**",
+      "host/**",
+      "shared/**",
+      "build/Release/*.node",
+      "package.json",
+      "README.md"
+    ],
+    "extraResources": [
+      {
+        "from": "extension",
+        "to": "extension"
+      },
+      {
+        "from": "demo",
+        "to": "demo"
+      },
+      {
+        "from": "lib",
+        "to": "lib"
+      }
+    ],
+    "asarUnpack": [
+      "build/Release/*.node"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "icon": "desktop/assets/icon.png"
+    }
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

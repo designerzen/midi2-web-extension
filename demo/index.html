@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MIDI 2 Bridge · Test bench</title><link rel="stylesheet" href="style.css"></head>
+<body><main><p class="eyebrow">MIDI 2 BRIDGE / TEST BENCH</p><h1>Play beyond<br>seven bits.</h1><p class="intro">A page built on the midi2-bridge-client library.</p>
+<div class="actions"><button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button></div><p id="status" role="status">Start the desktop app, pair the extension, enable this site in its popup, then reload.</p>
+<section><h2>Output</h2><select id="output" aria-label="MIDI output"></select><div class="actions"><button id="note" disabled>Play middle C</button><button id="cc" disabled>Send high-resolution CC</button><button id="bend" disabled>Per-note pitch bend</button><button id="clear">Clear log</button></div></section>
+<section><h2>Messages from every input</h2><pre id="log" role="log" aria-live="off"></pre></section></main><script type="module" src="demo.js"></script></body></html>

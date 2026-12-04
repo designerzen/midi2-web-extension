@@ -1,0 +1,8 @@
+{
+  "name": "midi2-bridge-client",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": { "types": "./midi2.d.ts", "import": "./midi2.js" } },
+  "types": "./midi2.d.ts",
+  "files": ["midi2.js", "midi2.d.ts", "README.md"]
+}

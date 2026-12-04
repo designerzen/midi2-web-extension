@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'"><title>MIDI 2 Bridge</title><link rel="stylesheet" href="style.css"></head>
+<body><main><div class="row"><p class="eyebrow">NATIVE MIDI · BROWSER CONTROL</p><button id="hide" type="button" class="quiet">Hide to tray</button></div><h1>Your instruments,<br>connected to the web.</h1><p class="intro">Pair the browser extension, then approve websites from its popup.</p>
+<section id="requests" aria-labelledby="requests-title" hidden><h2 id="requests-title">Waiting for approval</h2><p>Only allow an extension if its popup shows the same code.</p><ul id="pending"></ul></section>
+<section aria-labelledby="server-title"><h2 id="server-title">Browser connection</h2><p id="server" role="status">Starting…</p><ul id="paired" class="list"></ul>
+<details><summary>Set up a browser</summary><ol><li>Open <code>chrome://extensions</code> or <code>edge://extensions</code> and enable Developer mode.</li><li>Choose <strong>Load unpacked</strong> and select the extension folder.</li><li>Open the extension popup, click <strong>Start and connect to desktop app</strong>, then allow it here.</li><li>On a website, choose <strong>Enable MIDI for this site</strong> and reload.</li></ol><button id="folder" type="button">Open extension folder</button><p id="folder-path" class="muted"></p></details></section>
+<section aria-labelledby="backend-title"><h2 id="backend-title">Native backend</h2><p id="backend">Checking…</p><p id="detail" class="muted"></p><ul id="devices" class="list"></ul></section>
+<section aria-labelledby="settings-title"><h2 id="settings-title">Settings</h2>
+<label><input type="checkbox" id="minimizeToTray"> Minimise to the system tray</label>
+<label><input type="checkbox" id="startInTray"> Start in the system tray</label>
+<label><input type="checkbox" id="launchAtLogin"> Launch when I sign in <small id="login-note"></small></label>
+<label><input type="checkbox" id="browserLaunch"> Let the browser extension start this app</label><p id="launcher-error" class="muted"></p>
+<form id="port-form" class="row"><label for="port">WebSocket port</label><input id="port" type="number" min="1024" max="65535" required><button>Apply</button></form>
+<p class="muted">If you change the port, set the same number in the extension popup.</p></section>
+<p id="problem" role="alert"></p><footer>Closing the window keeps MIDI available. Quit from the tray icon.</footer></main><script src="renderer.js"></script></body></html>
