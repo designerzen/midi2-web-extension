@@ -4,6 +4,32 @@
 <p id="warning" class="warning" hidden></p>
 <section id="requests" aria-labelledby="requests-title" hidden><h2 id="requests-title">Allow this browser?</h2><p>Check that the extension shows the same code.</p><ul id="pending"></ul></section>
 <section aria-labelledby="devices-title"><h2 id="devices-title">Devices</h2><ul id="devices"></ul></section>
+<section id="instrument" aria-labelledby="instrument-title">
+<div class="section-head"><h2 id="instrument-title">Mock MIDI 2.0 Instrument</h2><span id="inst-status" class="pill">Stopped</span></div>
+<div class="inst-actions"><button id="inst-toggle" type="button" class="primary">Play</button><button id="inst-shuffle" type="button">Surprise me</button></div>
+<div class="inst-grid">
+<label class="field"><span>Genre</span><select id="inst-genre"></select></label>
+<label class="field"><span>Mood</span><select id="inst-emotion"></select></label>
+<label class="field"><span>Tempo <b id="inst-tempo-val">108 BPM</b></span><input id="inst-tempo" type="range" min="48" max="180" step="1"></label>
+<label class="field"><span>Energy <b id="inst-energy-val">55%</b></span><input id="inst-energy" type="range" min="0" max="100" step="5"></label>
+</div>
+<label class="mpe-toggle"><input type="checkbox" id="inst-mpe"> <span>MPE <small class="muted">(uncheck for standard MIDI 2.0 per-note)</small></span></label>
+<details id="inst-more"><summary>More options</summary>
+<div class="inst-grid more-grid">
+<label class="field"><span>Tuning</span><select id="inst-tuning"></select></label>
+<label class="field"><span>Algorithm</span><select id="inst-algorithm"></select></label>
+<label class="field"><span>Key</span><select id="inst-root"></select></label>
+<label class="field"><span>Mode</span><select id="inst-mode"></select></label>
+</div>
+<div class="parts-row" role="group" aria-label="Instrument parts">
+<label><input type="checkbox" data-part="melody"> Melody</label>
+<label><input type="checkbox" data-part="bass"> Bass</label>
+<label><input type="checkbox" data-part="harmony"> Harmony</label>
+<label><input type="checkbox" data-part="percussion"> Drums</label>
+</div>
+<label><input type="checkbox" id="inst-enabled"> Expose virtual MIDI 2.0 input port</label>
+</details>
+</section>
 <section aria-labelledby="browsers-title"><h2 id="browsers-title">Browsers</h2><ul id="paired"></ul>
 <details id="setup"><summary>Add a browser</summary><ol>
 <li><span>Open the extensions page in Chrome or Edge and turn on <b>Developer mode</b>.</span><button id="copy" type="button">Copy page address</button></li>

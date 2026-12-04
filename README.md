@@ -73,6 +73,8 @@ pnpm demo
 
 Open `http://127.0.0.1:8787`, pair and enable it in the extension, reload, and choose **Connect**. The output loops back into the input without sending anything to hardware.
 
+The desktop app also includes a built-in **Mock MIDI 2.0 Instrument** (`AudioBus Composer (MIDI 2.0)`) powered by [audiobus-input-composer](https://github.com/designerzen/audiobus-input-composer). Pick a genre, mood, tempo, and energy (or click **Surprise me**) and press **Play** to stream live 64-bit MIDI 2.0 UMP music (16-bit velocity, Pitch 7.9 microtonal tunings, 32-bit expressive controllers and pressure) into any connected website. **MPE** (Lower Zone MCM + 8 member channels, drums on channel 10) is enabled by default and can be unchecked to switch live to standard MIDI 2.0 per-note expression.
+
 ## Use it on a website
 
 ```js
@@ -133,6 +135,6 @@ Automated tests cover the WebSocket server and pairing, the real service worker 
 
 ## Native source provenance
 
-`native/midi2-native.cc`, `native/windows-midi-services.h`, and `native/ump-packet.h` were adapted from the user's sibling `harmoneasy/app/harmoneasy/electron/native` directory. No sibling project was modified. PhotoSYNTH's Windows and CoreMIDI backends informed the investigation; PhotoSYNTH code was not copied. Confirm the native source's redistribution rights before publishing this repository or distributing it independently; no new license is asserted here.
+`native/midi2-native.cc`, `native/windows-midi-services.h`, and `native/ump-packet.h` were adapted from the user's sibling `harmoneasy/app/harmoneasy/electron/native` directory. `host/composer/` vendors the built ESM library from the sibling `audiobus-input-composer` repository (`https://github.com/designerzen/audiobus-input-composer`). No sibling project was modified. PhotoSYNTH's Windows and CoreMIDI backends informed the investigation; PhotoSYNTH code was not copied. Confirm the native source's redistribution rights before publishing this repository or distributing it independently; no new license is asserted here.
 
 Reference documentation: [WebSockets in extension service workers](https://developer.chrome.com/docs/extensions/how-to/web-platform/websockets), [main-world content scripts](https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts), [Web MIDI](https://webaudio.github.io/web-midi-api/), [Windows MIDI Services](https://microsoft.github.io/MIDI/).

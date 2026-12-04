@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const { VIRTUAL_INPUT_INDEX } = require('./mock-instrument.cjs');
 function createBackend({ mock = false } = {}) {
   if (mock) {
     const listeners = new Map();
@@ -15,4 +16,31 @@ function createBackend({ mock = false } = {}) {
   const binding = require(path.join(__dirname, '../build/Release/midi2-native.node'));
   return binding;
 }
-module.exports = { createBackend };
+function attachVirtualInput(base, instrument) {
+  let activeListener = null;
+  return {
+    getCapabilities: () => base ? base.getCapabilities() : { backend: 'Virtual MIDI 2.0 Instrument', umpSupport: true, midi2Support: true, mock: true, scheduledOutput: false },
+    getUmpInputs: () => [...(base ? base.getUmpInputs() : []), ...(instrument.enabled ? [instrument.portDescriptor()] : [])],
+    getUmpOutputs: () => base ? base.getUmpOutputs() : [],
+    openUmpInput(id, fn) {
+      if (id === VIRTUAL_INPUT_INDEX) {
+        if (activeListener) instrument.offUmp(activeListener);
+        activeListener = fn;
+        instrument.onUmp(fn);
+        return;
+      }
+      base?.openUmpInput(id, fn);
+    },
+    closeUmpInput(id) {
+      if (id === VIRTUAL_INPUT_INDEX) {
+        if (activeListener) { instrument.offUmp(activeListener); activeListener = null; }
+        return;
+      }
+      base?.closeUmpInput(id);
+    },
+    openUmpOutput: id => base?.openUmpOutput(id),
+    closeUmpOutput: id => base?.closeUmpOutput(id),
+    sendUmp: (id, words) => base?.sendUmp(id, words)
+  };
+}
+module.exports = { createBackend, attachVirtualInput };

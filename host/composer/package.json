@@ -1,0 +1,6 @@
+{
+  "name": "audiobus-input-composer-vendored",
+  "private": true,
+  "type": "module",
+  "description": "Vendored ESM build of https://github.com/designerzen/audiobus-input-composer"
+}

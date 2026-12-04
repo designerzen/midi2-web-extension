@@ -1,6 +1,8 @@
 'use strict';
 const find = id => document.querySelector('#' + id);
 const toggles = ['minimizeToTray', 'startInTray', 'launchAtLogin', 'browserLaunch', 'autoUpdate'];
+const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const labelize = value => value.split('-').map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join(' ');
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
 async function attempt(action) {
   try { find('problem').textContent = ''; await action(); }
@@ -33,7 +35,7 @@ function headline(server, capabilities) {
 }
 async function refresh() {
   try {
-    const { capabilities, inputs, outputs, mock, server, settings, updates, packaged, extensionFolder, launcherError } = await window.bridge.status();
+    const { capabilities, inputs, outputs, mock, server, settings, updates, instrument, packaged, extensionFolder, launcherError } = await window.bridge.status();
     const [tone, text] = headline(server, capabilities);
     find('dot').className = `dot ${tone}`; find('server').textContent = text;
     const warnings = [capabilities.error, !capabilities.error && !capabilities.umpSupport && 'This system supports MIDI 1.0 only.',
@@ -44,6 +46,7 @@ async function refresh() {
     list('pending', server.pending, request => row(request.code, '',
       ['Allow', () => window.bridge.approve(request.id), 'primary'], ['Deny', () => window.bridge.deny(request.id)]));
     list('devices', devices(inputs, outputs), ([name, directions]) => row(name, directions), 'No MIDI devices found');
+    renderInstrument(instrument);
     list('paired', server.paired, item => row(server.paired.length > 1 ? `Extension ${item.origin.slice(-6)}` : 'Browser extension',
       item.connections ? 'Connected' : 'Not connected', ['Remove', () => window.bridge.revoke(item.origin)]), 'None yet');
     // Show the steps while they are needed, without overriding a later choice.
@@ -70,7 +73,55 @@ function describe({ state, next, percent, error }) {
   return '';
 }
 const rendered = new Map();
-let wasUnpaired;
+let wasUnpaired, instrumentPlaying = false, catalogReady = false;
+function fillSelect(id, values, format = labelize) {
+  const select = find(id);
+  select.replaceChildren(...values.map(v => new Option(format(String(v)), String(v))));
+}
+function renderInstrument(inst) {
+  const section = find('instrument');
+  if (!inst) { section.hidden = true; return; }
+  section.hidden = false;
+  instrumentPlaying = inst.playing;
+  if (!catalogReady && inst.catalog) {
+    fillSelect('inst-genre', inst.catalog.genres);
+    fillSelect('inst-emotion', inst.catalog.emotions);
+    fillSelect('inst-tuning', inst.catalog.tunings);
+    fillSelect('inst-algorithm', inst.catalog.algorithms);
+    fillSelect('inst-mode', inst.catalog.modes);
+    fillSelect('inst-root', NOTE_NAMES.map((_, i) => i), i => NOTE_NAMES[Number(i)]);
+    catalogReady = true;
+  }
+  const pill = find('inst-status');
+  pill.className = inst.playing ? 'pill live' : 'pill';
+  if (inst.playing) {
+    const np = inst.nowPlaying;
+    const parts = [inst.mpe ? 'MPE' : 'MIDI 2.0', np?.chord, np ? `Bar ${np.bar}/${np.bars}` : 'Playing'].filter(Boolean);
+    pill.textContent = parts.join(' · ');
+  } else {
+    pill.textContent = inst.enabled ? 'Ready' : 'Port off';
+  }
+  const toggle = find('inst-toggle');
+  toggle.textContent = inst.playing ? 'Stop' : 'Play';
+  toggle.className = inst.playing ? '' : 'primary';
+  const o = inst.options;
+  if (document.activeElement !== find('inst-genre')) find('inst-genre').value = o.genre;
+  if (document.activeElement !== find('inst-emotion')) find('inst-emotion').value = o.emotion;
+  if (document.activeElement !== find('inst-tuning')) find('inst-tuning').value = o.tuning;
+  if (document.activeElement !== find('inst-algorithm')) find('inst-algorithm').value = o.algorithm;
+  if (document.activeElement !== find('inst-mode')) find('inst-mode').value = o.mode;
+  if (document.activeElement !== find('inst-root')) find('inst-root').value = String(o.root);
+  if (document.activeElement !== find('inst-tempo')) find('inst-tempo').value = String(o.tempo);
+  find('inst-tempo-val').textContent = `${o.tempo} BPM`;
+  const energyPct = Math.round(o.energy * 100);
+  if (document.activeElement !== find('inst-energy')) find('inst-energy').value = String(energyPct);
+  find('inst-energy-val').textContent = `${energyPct}%`;
+  find('inst-mpe').checked = inst.mpe;
+  find('inst-enabled').checked = inst.enabled;
+  for (const box of document.querySelectorAll('[data-part]')) {
+    box.checked = o.parts.includes(box.dataset.part);
+  }
+}
 function list(id, values, build, empty) {
   const key = JSON.stringify(values);
   if (rendered.get(id) === key) return;
@@ -85,5 +136,26 @@ find('folder').onclick = () => attempt(() => window.bridge.openExtensionFolder()
 // Browsers refuse to open their own pages for another program, so hand over the address.
 find('copy').onclick = () => attempt(async () => { await window.bridge.copyExtensionsAddress(); find('copy').textContent = 'Copied: paste into the address bar'; });
 find('update').onclick = () => attempt(() => window.bridge.update());
+find('inst-toggle').onclick = () => attempt(() => instrumentPlaying ? window.bridge.instrumentStop() : window.bridge.instrumentStart());
+find('inst-shuffle').onclick = () => attempt(() => window.bridge.instrumentRandomize());
+find('inst-genre').onchange = e => attempt(() => window.bridge.instrumentConfig({ genre: e.target.value }));
+find('inst-emotion').onchange = e => attempt(() => window.bridge.instrumentConfig({ emotion: e.target.value }));
+find('inst-tuning').onchange = e => attempt(() => window.bridge.instrumentConfig({ tuning: e.target.value }));
+find('inst-algorithm').onchange = e => attempt(() => window.bridge.instrumentConfig({ algorithm: e.target.value }));
+find('inst-mode').onchange = e => attempt(() => window.bridge.instrumentConfig({ mode: e.target.value }));
+find('inst-root').onchange = e => attempt(() => window.bridge.instrumentConfig({ root: Number(e.target.value) }));
+find('inst-tempo').oninput = e => { find('inst-tempo-val').textContent = `${e.target.value} BPM`; };
+find('inst-tempo').onchange = e => attempt(() => window.bridge.instrumentConfig({ tempo: Number(e.target.value) }));
+find('inst-energy').oninput = e => { find('inst-energy-val').textContent = `${e.target.value}%`; };
+find('inst-energy').onchange = e => attempt(() => window.bridge.instrumentConfig({ energy: Number(e.target.value) / 100 }));
+find('inst-mpe').onchange = e => attempt(() => window.bridge.instrumentConfig({ mpe: e.target.checked }));
+find('inst-enabled').onchange = e => attempt(() => window.bridge.instrumentConfig({ enabled: e.target.checked }));
+for (const box of document.querySelectorAll('[data-part]')) {
+  box.onchange = () => {
+    const selected = [...document.querySelectorAll('[data-part]:checked')].map(el => el.dataset.part);
+    if (!selected.length) { box.checked = true; return; }
+    attempt(() => window.bridge.instrumentConfig({ parts: selected }));
+  };
+}
 window.bridge.onChange(refresh);
 refresh();

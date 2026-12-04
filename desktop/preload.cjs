@@ -3,5 +3,7 @@ const invoke = channel => value => ipcRenderer.invoke(channel, value);
 contextBridge.exposeInMainWorld('bridge', {
   status: invoke('status'), approve: invoke('approve'), deny: invoke('deny'), revoke: invoke('revoke'),
   settings: invoke('settings'), openExtensionFolder: invoke('extension-folder'), copyExtensionsAddress: invoke('copy-extensions-address'), update: invoke('update'),
+  instrumentStart: invoke('instrument-start'), instrumentStop: invoke('instrument-stop'),
+  instrumentConfig: invoke('instrument-config'), instrumentRandomize: invoke('instrument-randomize'),
   onChange: callback => { ipcRenderer.on('changed', () => callback()); }
 });

@@ -1,7 +1,8 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, shell, net, clipboard } = require('electron');
 const path = require('node:path');
-const { createBackend } = require('../host/backend.cjs');
+const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
+const { MockInstrument } = require('../host/mock-instrument.cjs');
 const { BridgeServer } = require('../host/server.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
 const preferences = require('./settings.cjs');
@@ -12,7 +13,7 @@ const { QUIT_CODE } = require('../shared/protocol.cjs');
 const page = path.join(__dirname, 'index.html');
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
-const state = { window: null, tray: null, server: null, settings: null, updates: null };
+const state = { window: null, tray: null, server: null, settings: null, updates: null, instrument: null };
 let backend, backendError = null, store, settingsFile, quitting = false, updating = false;
 let changing = Promise.resolve(), launcherError = null, stopping = null, drained = false;
 // Tests and demo mode must not change which app the user's browsers start.
@@ -78,6 +79,7 @@ async function startServer() {
 // Releases held notes and sustain, and tells browsers this quit was deliberate. The
 // limit keeps a stray connection to the port from holding the app open.
 function shutDown() {
+  state.instrument?.stop();
   return stopping ||= Promise.race([state.server.stop(QUIT_CODE), new Promise(resolve => setTimeout(resolve, 2000))])
     .catch(error => console.error(error.message));
 }
@@ -130,10 +132,13 @@ const extensionFolder = () => app.isPackaged ? path.join(process.resourcesPath, 
 function status() {
   let capabilities = { backend: 'Unavailable', error: backendError }, inputs = [], outputs = [];
   if (backend) {
-    try { capabilities = backend.getCapabilities(); inputs = backend.getUmpInputs(); outputs = backend.getUmpOutputs(); }
+    try {
+      capabilities = { ...backend.getCapabilities(), ...(backendError ? { error: backendError } : {}) };
+      inputs = backend.getUmpInputs(); outputs = backend.getUmpOutputs();
+    }
     catch (error) { capabilities = { backend: 'Unavailable', error: error.message }; }
   }
-  return { capabilities, inputs, outputs, mock, server: state.server.status(), settings: state.settings, updates: state.updates.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
+  return { capabilities, inputs, outputs, mock, server: state.server.status(), settings: state.settings, updates: state.updates.status(), instrument: state.instrument?.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
 }
 function handle(channel, action) {
   ipcMain.handle(channel, (event, value) => {
@@ -146,8 +151,13 @@ async function start() {
   settingsFile = path.join(data, 'settings.json');
   state.settings = preferences.load(settingsFile);
   store = new PairingStore(path.join(data, 'pairings.json'));
-  try { backend = createBackend({ mock }); }
+  state.instrument = new MockInstrument({ enabled: !smoke, mpe: true });
+  state.instrument.on('change', update);
+  state.instrument.on('port-change', () => { state.server?.checkDevices(); update(); });
+  let baseBackend = null;
+  try { baseBackend = createBackend({ mock }); }
   catch (error) { backendError = error.message; console.error('Native MIDI backend unavailable:', error.message); }
+  backend = attachVirtualInput(baseBackend, state.instrument);
   createUpdates();
   await startServer();
   applyLauncher();
@@ -160,8 +170,12 @@ async function start() {
   handle('extension-folder', async () => { const problem = await shell.openPath(extensionFolder()); if (problem) throw new Error(problem); });
   handle('copy-extensions-address', () => clipboard.writeText('chrome://extensions'));
   handle('update', () => state.updates.act());
+  handle('instrument-start', () => state.instrument.start());
+  handle('instrument-stop', () => state.instrument.stop());
+  handle('instrument-config', patch => state.instrument.configure(patch));
+  handle('instrument-randomize', () => state.instrument.randomize());
   const icon = path.join(__dirname, 'assets/icon.png');
-  const window = state.window = new BrowserWindow({ show: false, width: 440, height: 640, minWidth: 380, minHeight: 420, useContentSize: true, backgroundColor: '#10151d', title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
+  const window = state.window = new BrowserWindow({ show: false, width: 460, height: 720, minWidth: 380, minHeight: 460, useContentSize: true, backgroundColor: '#10151d', title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
     preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true
   } });
   window.setMenu(null);
@@ -195,7 +209,7 @@ else {
     event.preventDefault();
     shutDown().then(() => { drained = true; app.quit(); });
   });
-  app.on('will-quit', () => { if (state.server) shutDown(); state.tray?.destroy(); });
+  app.on('will-quit', () => { state.instrument?.destroy(); if (state.server) shutDown(); state.tray?.destroy(); });
   app.whenReady().then(start).catch(error => { console.error(error); app.exit(1); });
 }
 module.exports = { state };

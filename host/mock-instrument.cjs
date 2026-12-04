@@ -1,0 +1,388 @@
+'use strict';
+
+const { EventEmitter } = require('node:events');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { MPETranslator } = require('./ump-mpe.cjs');
+
+const VIRTUAL_INPUT_ID = 'audiobus-composer-mock';
+const VIRTUAL_INPUT_NAME = 'AudioBus Composer (MIDI 2.0)';
+const VIRTUAL_INPUT_MANUFACTURER = 'AudioBus';
+const VIRTUAL_INPUT_INDEX = 999001;
+
+const EXPRESSION_INTERVAL_MS = 40; // 25 Hz smooth expressive modulation
+const DEFAULT_PARTS = ['melody', 'bass', 'harmony', 'percussion'];
+
+const DEFAULT_MUSIC = Object.freeze({
+  seed: 'midi2-bridge',
+  genre: 'pop',
+  emotion: 'joy',
+  tempo: 108,
+  energy: 0.55,
+  intensity: 0.67,
+  root: 0,
+  mode: 'auto',
+  algorithm: 'motif',
+  tuning: 'equal',
+  parts: DEFAULT_PARTS,
+  programs: true
+});
+
+let composerPromise = null;
+function loadComposer() {
+  if (!composerPromise) {
+    composerPromise = import(pathToFileURL(path.join(__dirname, 'composer/index.js')).href);
+  }
+  return composerPromise;
+}
+
+function clamp(v, min, max) {
+  return !Number.isFinite(v) ? min : v < min ? min : v > max ? max : v;
+}
+
+class MockInstrument extends EventEmitter {
+  constructor({ enabled = true, mpe = true, options = {} } = {}) {
+    super();
+    this.enabled = Boolean(enabled);
+    this.playing = false;
+    this.translator = new MPETranslator({ mpe });
+    this.options = { ...DEFAULT_MUSIC, ...options, parts: [...(options.parts ?? DEFAULT_PARTS)] };
+    this.composer = null;
+    this.session = null;
+    this.currentPhrase = null;
+    this.eventsById = new Map();
+    this.umpListeners = new Set();
+    this.expressionTimer = null;
+    this.packetCount = 0;
+    this.lastBar = -1;
+    this.nowPlaying = null;
+    this.catalog = {
+      genres: ['pop', 'house', 'techno', 'boom-bap', 'trap', 'jazz', 'bossa', 'reggae', 'rock', 'galant', 'minimal', 'ambient', 'chiptune', 'dnb', 'funk', 'afrobeat', 'waltz', 'synthwave', 'latin', 'garage'],
+      emotions: ['joy', 'trust', 'fear', 'surprise', 'sadness', 'disgust', 'anger', 'anticipation'],
+      algorithms: ['motif', 'markov', 'life', 'evolution', 'grammar', 'euclidean', 'torus'],
+      modes: ['auto', 'major', 'minor', 'dorian', 'mixolydian', 'lydian', 'phrygian', 'harmonic-minor', 'locrian'],
+      tunings: ['equal', 'just', 'pythagorean', 'meantone', 'werckmeister', 'kirnberger', 'baroque', 'verdi', 'maqam-rast', 'maqam-bayati', 'pelog', 'slendro', 'bohlen-pierce'],
+      parts: [...DEFAULT_PARTS]
+    };
+  }
+
+  get mpe() {
+    return this.translator.mpe;
+  }
+
+  portDescriptor() {
+    return {
+      index: VIRTUAL_INPUT_INDEX,
+      id: VIRTUAL_INPUT_ID,
+      name: VIRTUAL_INPUT_NAME,
+      manufacturer: VIRTUAL_INPUT_MANUFACTURER,
+      protocol: 2
+    };
+  }
+
+  async ensureLoaded() {
+    if (this.composer) return this.composer;
+    const mod = await loadComposer();
+    this.composer = mod;
+    this.catalog = {
+      genres: [...mod.GENRES],
+      emotions: [...mod.FAMILIES],
+      algorithms: [...mod.ALGORITHMS],
+      modes: [...mod.MODES],
+      tunings: [...mod.TUNINGS],
+      parts: [...mod.PARTS]
+    };
+    return mod;
+  }
+
+  onUmp(listener) {
+    this.umpListeners.add(listener);
+    // Announce current MPE / MIDI 2.0 configuration to newly attached receivers.
+    if (this.playing) {
+      const initPackets = this.translator.configure();
+      for (const words of initPackets) listener(VIRTUAL_INPUT_INDEX, words, Date.now());
+    }
+  }
+
+  offUmp(listener) {
+    this.umpListeners.delete(listener);
+  }
+
+  emitPackets(packets) {
+    if (!packets.length) return;
+    this.packetCount += packets.length;
+    const timestamp = Date.now();
+    for (const words of packets) {
+      for (const listener of this.umpListeners) {
+        try { listener(VIRTUAL_INPUT_INDEX, words, timestamp); }
+        catch {}
+      }
+    }
+  }
+
+  currentBarContext() {
+    const phrase = this.currentPhrase;
+    const beat = this.session?.beat ?? 0;
+    const barIdx = phrase ? clamp(Math.floor(beat / 4), 0, Math.max(0, phrase.bars.length - 1)) : 0;
+    const bar = phrase?.bars?.[barIdx];
+    return {
+      barIdx,
+      bar,
+      energy: this.options.energy,
+      intensity: this.options.intensity,
+      tension: bar?.tension ?? 0.45,
+      tempo: this.options.tempo,
+      nowMs: Date.now()
+    };
+  }
+
+  updateNowPlaying() {
+    const phrase = this.currentPhrase;
+    if (!this.playing || !phrase) {
+      this.nowPlaying = null;
+      return false;
+    }
+    const { barIdx, bar } = this.currentBarContext();
+    const changed = this.lastBar !== barIdx || this.nowPlaying?.phraseIndex !== phrase.index || this.nowPlaying?.chord !== (bar?.chord ?? '');
+    this.lastBar = barIdx;
+    this.nowPlaying = {
+      phraseIndex: phrase.index,
+      section: phrase.section,
+      mode: phrase.mode,
+      chord: bar?.chord ?? '',
+      bar: barIdx + 1,
+      bars: phrase.bars.length
+    };
+    return changed;
+  }
+
+  handleDispatch(record) {
+    const bytes = record.bytes;
+    if (!bytes || !bytes.length) return;
+    const status = bytes[0] & 0xf0;
+    const channel1 = (bytes[0] & 0x0f) + 1;
+
+    if (status === 0xc0) {
+      this.emitPackets(this.translator.programChange(channel1, bytes[1] ?? 0));
+      return;
+    }
+
+    if (status === 0x90 && (bytes[2] ?? 0) > 0) {
+      const event = this.eventsById.get(record.eventId) ?? {
+        id: record.eventId,
+        part: channel1 === 10 ? 'percussion' : 'melody',
+        channel: channel1,
+        pitch: bytes[1] ?? 60,
+        velocity: (bytes[2] ?? 64) / 127,
+        duration: 0.5
+      };
+      this.emitPackets(this.translator.noteOn(event, this.currentBarContext()));
+      if (this.updateNowPlaying()) this.emit('change');
+      return;
+    }
+
+    if (status === 0x80 || (status === 0x90 && (bytes[2] ?? 0) === 0)) {
+      this.emitPackets(this.translator.noteOff(record.eventId));
+    }
+  }
+
+  async start() {
+    const mod = await this.ensureLoaded();
+    let portChanged = false;
+    if (!this.enabled) {
+      this.enabled = true;
+      portChanged = true;
+    }
+    if (this.playing) this.stop();
+
+    this.packetCount = 0;
+    this.lastBar = -1;
+    this.eventsById.clear();
+    this.currentPhrase = null;
+    this.playing = true;
+
+    // Emit MPE Configuration Message + Pitch Bend Sensitivity before music begins.
+    this.emitPackets(this.translator.configure());
+
+    const sink = { label: VIRTUAL_INPUT_NAME, send() {} };
+    const composerOpts = this.toComposerOptions();
+
+    this.session = new mod.ComposerSession(composerOpts, sink, {
+      onPhrase: phrase => {
+        this.currentPhrase = phrase;
+        // Keep a bounded lookup map so carried notes from the previous phrase still resolve.
+        if (this.eventsById.size > 4096) this.eventsById.clear();
+        for (const event of phrase.events) this.eventsById.set(event.id, event);
+        this.updateNowPlaying();
+        this.emit('change');
+      },
+      onRevise: phrase => {
+        this.currentPhrase = phrase;
+        for (const event of phrase.events) this.eventsById.set(event.id, event);
+        this.updateNowPlaying();
+        this.emit('change');
+      },
+      onEvent: record => this.handleDispatch(record),
+      onStop: () => {
+        if (this.playing) this.cleanupPlayback();
+      },
+      onError: error => {
+        console.error('Mock MIDI 2.0 instrument error:', error?.message || error);
+      }
+    }, { maxGapMs: 2000 });
+
+    this.session.start();
+
+    this.expressionTimer = setInterval(() => {
+      if (!this.playing) return;
+      const packets = this.translator.expressionTick(Date.now(), this.currentBarContext());
+      this.emitPackets(packets);
+      if (this.updateNowPlaying()) this.emit('change');
+    }, EXPRESSION_INTERVAL_MS);
+    if (this.expressionTimer.unref) this.expressionTimer.unref();
+
+    if (portChanged) this.emit('port-change');
+    this.emit('change');
+    return this.status();
+  }
+
+  cleanupPlayback() {
+    if (this.expressionTimer) {
+      clearInterval(this.expressionTimer);
+      this.expressionTimer = null;
+    }
+    this.playing = false;
+    this.nowPlaying = null;
+    this.emitPackets(this.translator.releaseAll());
+    this.emit('change');
+  }
+
+  stop() {
+    if (this.expressionTimer) {
+      clearInterval(this.expressionTimer);
+      this.expressionTimer = null;
+    }
+    const session = this.session;
+    this.session = null;
+    this.playing = false;
+    this.nowPlaying = null;
+    if (session) {
+      try { session.stop('stopped'); } catch {}
+    }
+    this.emitPackets(this.translator.releaseAll());
+    this.eventsById.clear();
+    this.currentPhrase = null;
+    this.emit('change');
+    return this.status();
+  }
+
+  toComposerOptions() {
+    const o = this.options;
+    return {
+      seed: o.seed,
+      genre: o.genre,
+      emotion: o.emotion,
+      tempo: o.tempo,
+      energy: o.energy,
+      intensity: o.intensity,
+      root: o.root,
+      mode: o.mode,
+      algorithm: o.algorithm,
+      tuning: o.tuning === 'equal' ? undefined : o.tuning,
+      parts: [...o.parts],
+      programs: o.programs
+    };
+  }
+
+  async configure(patch = {}) {
+    await this.ensureLoaded();
+    let portChanged = false;
+
+    if (typeof patch.enabled === 'boolean' && patch.enabled !== this.enabled) {
+      if (!patch.enabled && this.playing) this.stop();
+      this.enabled = patch.enabled;
+      portChanged = true;
+    }
+
+    if (typeof patch.mpe === 'boolean' && patch.mpe !== this.translator.mpe) {
+      const packets = this.translator.setMpe(patch.mpe);
+      if (this.playing) this.emitPackets(packets);
+    }
+
+    const next = { ...this.options };
+    if (typeof patch.seed === 'string' && patch.seed.trim()) next.seed = patch.seed.trim().slice(0, 128);
+    if (this.catalog.genres.includes(patch.genre)) next.genre = patch.genre;
+    if (this.catalog.emotions.includes(patch.emotion)) next.emotion = patch.emotion;
+    if (this.catalog.algorithms.includes(patch.algorithm)) next.algorithm = patch.algorithm;
+    if (this.catalog.modes.includes(patch.mode)) next.mode = patch.mode;
+    if (this.catalog.tunings.includes(patch.tuning)) next.tuning = patch.tuning;
+    if (Number.isFinite(patch.tempo)) next.tempo = Math.round(clamp(patch.tempo, 30, 240));
+    if (Number.isFinite(patch.energy)) next.energy = clamp(patch.energy, 0, 1);
+    if (Number.isFinite(patch.intensity)) next.intensity = clamp(patch.intensity, 0, 1);
+    if (Number.isInteger(patch.root) && patch.root >= 0 && patch.root <= 11) next.root = patch.root;
+    if (typeof patch.programs === 'boolean') next.programs = patch.programs;
+    if (Array.isArray(patch.parts)) {
+      const valid = [...new Set(patch.parts.filter(p => this.catalog.parts.includes(p)))];
+      if (valid.length) next.parts = valid;
+    }
+
+    this.options = next;
+    if (this.session && this.playing) {
+      this.session.update(this.toComposerOptions());
+    }
+
+    if (portChanged) this.emit('port-change');
+    this.emit('change');
+    return this.status();
+  }
+
+  async randomize() {
+    const mod = await this.ensureLoaded();
+    const pick = list => list[Math.floor(Math.random() * list.length)];
+    const genre = pick(this.catalog.genres);
+    const profile = mod.GENRE_PROFILES?.[genre];
+    const tempo = profile?.tempo
+      ? Math.round(profile.tempo[0] + Math.random() * (profile.tempo[1] - profile.tempo[0]))
+      : Math.round(80 + Math.random() * 64);
+    const patch = {
+      genre,
+      emotion: pick(this.catalog.emotions),
+      algorithm: pick(this.catalog.algorithms),
+      root: Math.floor(Math.random() * 12),
+      mode: 'auto',
+      tempo,
+      energy: Math.round((0.3 + Math.random() * 0.6) * 20) / 20,
+      intensity: Math.round((0.4 + Math.random() * 0.5) * 20) / 20,
+      seed: `jam-${Math.random().toString(36).slice(2, 8)}`
+    };
+    await this.configure(patch);
+    if (!this.playing) await this.start();
+    return this.status();
+  }
+
+  status() {
+    return {
+      enabled: this.enabled,
+      playing: this.playing,
+      mpe: this.translator.mpe,
+      portName: VIRTUAL_INPUT_NAME,
+      activeVoices: this.translator.activeCount,
+      packetCount: this.packetCount,
+      nowPlaying: this.nowPlaying,
+      options: { ...this.options, parts: [...this.options.parts] },
+      catalog: this.catalog
+    };
+  }
+
+  destroy() {
+    this.stop();
+    this.umpListeners.clear();
+  }
+}
+
+module.exports = {
+  MockInstrument,
+  VIRTUAL_INPUT_ID,
+  VIRTUAL_INPUT_NAME,
+  VIRTUAL_INPUT_INDEX
+};
