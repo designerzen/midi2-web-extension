@@ -118,10 +118,9 @@ test('MPETranslator with MPE disabled sends MCM=0 and uses native MIDI 2.0 per-n
   assert.equal(pkts[0].reset, true);
   assert.equal(pkts[1].type, 'pernotecontroller');
   assert.equal(pkts[1].index, PNRC_TIMBRE);
-  assert.equal(pkts[2].type, 'pernotepitchbend');
-  assert.equal(pkts[3].type, 'noteon');
-  assert.equal(pkts[3].channel, 0);
-  assert.equal(pkts[3].attributeType, ATTR_PITCH_7_9);
+  assert.equal(pkts[2].type, 'noteon');
+  assert.equal(pkts[2].channel, 0);
+  assert.equal(pkts[2].attributeType, ATTR_PITCH_7_9);
 
   // Expression tick uses Poly Pressure, Per-Note Controller, and Per-Note Pitch Bend.
   const expr = translator.expressionTick(500, { energy: 0.6, intensity: 0.8, tension: 0.5 }).map(w => parseUMP(validateUMP(w)));

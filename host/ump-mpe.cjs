@@ -10,7 +10,7 @@ const ATTR_PITCH_7_9 = 0x03;
 
 // Registered Per-Note Controller indices (MIDI 2.0 M2-104-UM Table 4.2.10)
 const PNRC_MODULATION = 0x01;
-const PNRC_TIMBRE = 0x03;
+const PNRC_TIMBRE = 74; // Sound Controller 5, Brightness (3 is Pitch 7.25)
 
 // Standard MPE Lower Zone: Master = ch 0 (MIDI ch 1), Members = ch 1..8 (MIDI ch 2..9),
 // leaving ch 9 (MIDI ch 10) free for GM percussion outside the MPE zone.
@@ -125,7 +125,8 @@ class MPETranslator {
     return this.voices.size;
   }
 
-  // Emit MPE Configuration Message (RPN 0x00 0x06) and Pitch Bend Sensitivity (RPN 0x00 0x00).
+  // Emit MPE Configuration Message (RPN 0/6), Pitch Bend Sensitivity (RPN 0/0)
+  // and Per-Note Pitch Bend Sensitivity (RPN 0/7).
   configure() {
     const group = this.group;
     const packets = [];
@@ -139,6 +140,11 @@ class MPETranslator {
       for (let ch = 1; ch <= this.memberChannels; ch++) {
         packets.push(ump.registeredController(0, 0, (this.pitchBendRange & 127) << 25, { group, channel: ch }));
       }
+    }
+    // Declare the per-note bend range wherever per-note bend is used: in MPE mode only the drum channel.
+    const perNoteChannels = this.mpe ? [PERCUSSION_CHANNEL] : Array.from({ length: 16 }, (_, ch) => ch);
+    for (const channel of perNoteChannels) {
+      packets.push(ump.registeredController(0, 7, (PER_NOTE_BEND_RANGE << 25) >>> 0, { group, channel }));
     }
     return packets;
   }
@@ -208,8 +214,8 @@ class MPETranslator {
       this.lastUsed.set(channel, ++this.useCounter);
 
       // MPE spec: send initial Pitch Bend, CC 74 (Timbre), and Channel Pressure before Note On.
-      const bendNorm = clamp(detune / 100 / this.pitchBendRange, -1, 1);
-      packets.push(ump.pitchBend(bendNorm, { group, channel }));
+      // Detune travels in the Note On's Pitch 7.9 attribute, so bend starts at centre.
+      packets.push(ump.pitchBend(0, { group, channel }));
       packets.push(ump.controlChange(74, timbre, { group, channel }));
       packets.push(ump.channelPressure(clamp(event.velocity * 0.25, 0, 1), { group, channel }));
     } else {
@@ -225,10 +231,6 @@ class MPETranslator {
         // Native MIDI 2.0 per-note controllers (without needing MPE channel rotation).
         packets.push(ump.perNoteManagement(event.pitch, { group, channel, reset: true }));
         packets.push(ump.perNoteController(event.pitch, PNRC_TIMBRE, timbre, { group, channel, registered: true }));
-        if (Math.abs(detune) > 0.05) {
-          const bendNorm = clamp(detune / 100 / PER_NOTE_BEND_RANGE, -1, 1);
-          packets.push(ump.perNotePitchBend(event.pitch, bendNorm, { group, channel }));
-        }
       }
     }
 
@@ -313,20 +315,19 @@ class MPETranslator {
       // Subtle musical vibrato on sustained melody notes (0..22 cents).
       const vibratoRamp = clamp((elapsed - 140) / 320, 0, 1);
       const vibratoCents = voice.part === 'melody' ? Math.sin(sec * 5.2 * Math.PI * 2 + voice.phase) * (8 + intensity * 14) * vibratoRamp : 0;
-      const totalCents = voice.detune + vibratoCents;
 
       if (voice.usesMpe) {
         packets.push(ump.channelPressure(pressure, { group, channel: voice.channel }));
         packets.push(ump.controlChange(74, timbre, { group, channel: voice.channel }));
         if (Math.abs(vibratoCents) > 0.05) {
-          const bendNorm = clamp(totalCents / 100 / this.pitchBendRange, -1, 1);
+          const bendNorm = clamp(vibratoCents / 100 / this.pitchBendRange, -1, 1);
           packets.push(ump.pitchBend(bendNorm, { group, channel: voice.channel }));
         }
       } else {
         packets.push(ump.polyPressure(voice.pitch, pressure, { group, channel: voice.channel }));
         packets.push(ump.perNoteController(voice.pitch, PNRC_TIMBRE, timbre, { group, channel: voice.channel, registered: true }));
         if (Math.abs(vibratoCents) > 0.05) {
-          const bendNorm = clamp(totalCents / 100 / PER_NOTE_BEND_RANGE, -1, 1);
+          const bendNorm = clamp(vibratoCents / 100 / PER_NOTE_BEND_RANGE, -1, 1);
           packets.push(ump.perNotePitchBend(voice.pitch, bendNorm, { group, channel: voice.channel }));
           packets.push(ump.perNoteController(voice.pitch, PNRC_MODULATION, clamp(vibratoRamp * intensity * 0.6, 0, 1), { group, channel: voice.channel, registered: true }));
         }

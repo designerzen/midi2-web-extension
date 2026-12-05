@@ -6,9 +6,10 @@
 const { ump } = require('./ump-mpe.cjs');
 
 const ATTR_PROFILE_SPECIFIC = 0x02;
-const PNRC_PAN = 0x02;
-const PNRC_TIMBRE = 0x03;
-const PNRC_RELEASE_TIME = 0x05;
+// Registered Per-Note Controller numbers (M2-104-UM).
+const PNRC_PAN = 10;
+const PNRC_TIMBRE = 74; // Brightness
+const PNRC_RELEASE_TIME = 72;
 const PNRC_VOLUME = 0x07;
 
 function clamp(v, min, max) {
@@ -109,14 +110,17 @@ function parseChordQuality(suffix) {
   if (s === '9') return 0x0e;
   if (s === '11') return 0x0f;
   if (s === '13') return 0x10;
-  if (s === 'aug' || s === '+') return 0x11;
+  if (s === 'aug' || s === '+' || s === '+maj7') return 0x11;
   if (s === 'aug7' || s === '+7') return 0x12;
-  if (s === 'm7b5' || s === 'ø' || s === 'ø7') return 0x13;
-  if (s === 'dim' || s === '°') return 0x14;
-  if (s === 'dim7' || s === '°7') return 0x15;
-  if (s === 'sus4' || s === 'sus') return 0x16;
-  if (s === 'sus2') return 0x17;
-  return s.startsWith('m') ? 0x07 : 0x01;
+  if (s === 'dim' || s === '°') return 0x13;
+  if (s === 'dim7' || s === '°7') return 0x14;
+  if (s === 'm7b5' || s === 'ø' || s === 'ø7') return 0x15;
+  if (s === 'm(maj7)') return 0x16;
+  if (s === 'sus2') return 0x19;
+  if (s === 'sus4' || s === 'sus') return 0x1a;
+  if (s === '7sus4') return 0x1b;
+  if (s.startsWith('7')) return 0x0d; // altered dominants such as 7♭9
+  return s.startsWith('m') && !s.startsWith('maj') ? 0x07 : 0x01;
 }
 
 function parseNoteTonic(str) {
@@ -171,8 +175,8 @@ const flex = Object.freeze({
   projectName: (text, opts) => flexText(0x01, 0x01, text, opts),
   compositionName: (text, opts) => flexText(0x01, 0x02, text, opts),
   clipName: (text, opts) => flexText(0x01, 0x03, text, opts),
-  composerName: (text, opts) => flexText(0x01, 0x07, text, opts),
-  textEvent: (text, opts) => flexText(0x01, 0x0a, text, opts),
+  composerName: (text, opts) => flexText(0x01, 0x05, text, opts),
+  textEvent: (text, opts) => flexText(0x01, 0x00, text, opts),
   lyric: (text, opts) => flexText(0x02, 0x01, text, opts)
 });
 
