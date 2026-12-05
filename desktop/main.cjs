@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, shell, net, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, nativeTheme, shell, net, clipboard } = require('electron');
 const path = require('node:path');
 const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
 const { MockInstrument } = require('../host/mock-instrument.cjs');
@@ -177,11 +177,14 @@ async function start() {
   handle('instrument-stop', () => state.instrument.stop());
   handle('instrument-config', patch => state.instrument.configure(patch));
   handle('instrument-randomize', () => state.instrument.randomize());
-  const icon = path.join(__dirname, 'assets/icon.png');
+  // The logo is black or white, so match it to the taskbar's light or dark theme.
+  const themedIcon = () => path.join(__dirname, nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? 'assets/icon-white.png' : 'assets/icon.png');
+  const icon = themedIcon();
   const window = state.window = new BrowserWindow({ show: false, width: 460, height: 720, minWidth: 380, minHeight: 460, useContentSize: true, backgroundColor: '#10151d', title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
     preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true
   } });
   window.setMenu(null);
+  nativeTheme.on('updated', () => { if (!window.isDestroyed()) window.setIcon(themedIcon()); });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => { if (!isPage(url, page)) event.preventDefault(); });
   window.on('minimize', () => { if (state.settings.minimizeToTray && state.tray) hideWindow(); });

@@ -3,6 +3,12 @@
   "name": "MIDI 2 Bridge",
   "version": "0.4.1",
   "description": "Connect approved websites to native MIDI and UMP devices through the MIDI 2 Bridge desktop app.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -20,6 +26,12 @@
   },
   "action": {
     "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    },
     "default_title": "MIDI 2 Bridge"
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA05yjrDVBWGQUooADeur5NwZRtqZBpLVSICXwpKr37Ro0F1ml9UQKEJ09O6qCzSYrGTaJEZt7ohdMJmp+EFj9Wlrz3M+Z926p1KAHKBf+JBeXcNfrfb+4kqfjf83shHl6WiQasdBW9m322MOLmyvRk0yqkylQELI+Z3fcwQ5GJPJj5pcDhko1X9mP39Bg8TXpHIYsN0azptvvKlnA5SaJdDhmgTLmZPKx7WqgVHxCt0HdkQL7J58V3wZhNHrfJ2u7UFJRaPIUQh4cbPcIKINC4Iyl5LXDtkw/tF5EduzaqJMc+uXzhhrfiYnPdkHv1sb7EGVofkeKUcGzFN3lueKWdQIDAQAB"
