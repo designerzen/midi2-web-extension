@@ -11,6 +11,21 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: Tests and MIDI 2.0 conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      # The tests use the mock backend, so the native module and Electron are not needed.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm check
+      - run: pnpm test
+
   app:
     name: Desktop app (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -94,7 +109,7 @@ jobs:
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [app, web]
+    needs: [test, app, web]
     runs-on: ubuntu-latest
     permissions:
       contents: write
