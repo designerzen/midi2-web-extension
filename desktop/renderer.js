@@ -117,6 +117,9 @@ function renderInstrument(inst) {
   if (document.activeElement !== find('inst-energy')) find('inst-energy').value = String(energyPct);
   find('inst-energy-val').textContent = `${energyPct}%`;
   find('inst-mpe').checked = inst.mpe;
+  find('inst-piano').checked = inst.pianoProfile !== false;
+  find('inst-drum').checked = inst.drumProfile !== false;
+  find('inst-flex').checked = inst.flexData !== false;
   find('inst-enabled').checked = inst.enabled;
   for (const box of document.querySelectorAll('[data-part]')) {
     box.checked = o.parts.includes(box.dataset.part);
@@ -149,6 +152,9 @@ find('inst-tempo').onchange = e => attempt(() => window.bridge.instrumentConfig(
 find('inst-energy').oninput = e => { find('inst-energy-val').textContent = `${e.target.value}%`; };
 find('inst-energy').onchange = e => attempt(() => window.bridge.instrumentConfig({ energy: Number(e.target.value) / 100 }));
 find('inst-mpe').onchange = e => attempt(() => window.bridge.instrumentConfig({ mpe: e.target.checked }));
+find('inst-piano').onchange = e => attempt(() => window.bridge.instrumentConfig({ pianoProfile: e.target.checked }));
+find('inst-drum').onchange = e => attempt(() => window.bridge.instrumentConfig({ drumProfile: e.target.checked }));
+find('inst-flex').onchange = e => attempt(() => window.bridge.instrumentConfig({ flexData: e.target.checked }));
 find('inst-enabled').onchange = e => attempt(() => window.bridge.instrumentConfig({ enabled: e.target.checked }));
 for (const box of document.querySelectorAll('[data-part]')) {
   box.onchange = () => {

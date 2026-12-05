@@ -3,7 +3,7 @@ const find = id => document.querySelector('#' + id);
 let midi = null;
 function append(text) { find('log').textContent = (text + '\n' + find('log').textContent).split('\n').slice(0, 120).join('\n'); }
 function describe(event) {
-  const details = ['group', 'channel', 'note', 'index', 'program', 'velocity16', 'value32'].filter(key => event[key] !== undefined).map(key => `${key} ${event[key]}`);
+  const details = ['group', 'channel', 'note', 'index', 'program', 'velocity16', 'value32', 'flexKind', 'bpm', 'chord', 'text'].filter(key => event[key] !== undefined).map(key => `${key} ${event[key]}`);
   return `${event.type.padEnd(18)} ${details.join(', ')}  [${event.words.map(word => word.toString(16).padStart(8, '0')).join(' ')}]`;
 }
 function render() {

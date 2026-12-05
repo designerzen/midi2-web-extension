@@ -73,8 +73,15 @@ export interface ProgramMessage extends ParsedBase { type: 'programchange'; chan
 export interface ManagementMessage extends ParsedBase { type: 'pernotemanagement'; channel: number; protocol: 2; group: number; note: number; detach: boolean; reset: boolean }
 export interface SysexMessage extends ParsedBase { type: 'sysex'; protocol: 1; group: number; data: Uint8Array; part: number | undefined }
 export interface SystemMessage extends ParsedBase { type: 'system'; protocol: 1; group: number; status: number; data: Uint8Array }
+export interface FlexDataMessage extends ParsedBase {
+  type: 'flexdata'; protocol: 2; group: number; form: number; address: 'channel' | 'group';
+  statusBank: number; status: number; flexKind?: 'tempo' | 'timesignature' | 'metronome' | 'keysignature' | 'chordname' | 'text';
+  bpm?: number; tenNsPerQuarter?: number; numerator?: number; denominator?: number; num32ndNotes?: number;
+  clocksPerPrimary?: number; barAccent1?: number; subdiv1?: number;
+  sharpsFlats?: number; tonic?: number; chordType?: number; chord?: string; text?: string;
+}
 export interface UnknownMessage extends ParsedBase { type: 'unknown' }
-export type ParsedMessage = NoteMessage | ValueMessage | ProgramMessage | ManagementMessage | SysexMessage | SystemMessage | UnknownMessage;
+export type ParsedMessage = NoteMessage | ValueMessage | ProgramMessage | ManagementMessage | SysexMessage | SystemMessage | FlexDataMessage | UnknownMessage;
 export function validateUMP(data: Words): number[];
 export function parseUMP(data: Words, context?: ParseContext): ParsedMessage;
 /** MIDI min-center-max bit replication up; truncation down. */

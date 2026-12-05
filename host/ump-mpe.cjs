@@ -50,12 +50,12 @@ function ump4(group, status, channel, a, b, data) {
 }
 
 const ump = Object.freeze({
-  noteOn(note, { group = 0, channel = 0, velocity = 0.5, velocity16, detune = 0 } = {}) {
+  noteOn(note, { group = 0, channel = 0, velocity = 0.5, velocity16, detune = 0, attributeType, attribute } = {}) {
     const vel = velocity16 !== undefined ? clamp(Math.round(velocity16), 0, 0xffff) : Math.max(1, toUint16(velocity));
     const microtonal = Number.isFinite(detune) && Math.abs(detune) > 0.05;
-    const attrType = microtonal ? ATTR_PITCH_7_9 : ATTR_NONE;
-    const attrData = microtonal ? encodePitch79(note, detune) : 0;
-    return ump4(group, 0x9, channel, note & 127, attrType, ((vel & 0xffff) << 16) | (attrData & 0xffff));
+    const attrType = microtonal ? ATTR_PITCH_7_9 : (attributeType ?? ATTR_NONE);
+    const attrData = microtonal ? encodePitch79(note, detune) : (attribute ?? 0);
+    return ump4(group, 0x9, channel, note & 127, attrType & 255, ((vel & 0xffff) << 16) | (attrData & 0xffff));
   },
   noteOff(note, { group = 0, channel = 0, velocity = 0.25, velocity16 } = {}) {
     const vel = velocity16 !== undefined ? clamp(Math.round(velocity16), 0, 0xffff) : toUint16(velocity);
@@ -232,7 +232,16 @@ class MPETranslator {
       }
     }
 
-    packets.push(ump.noteOn(event.pitch, { group, channel, velocity: event.velocity, detune }));
+    if (isPercussion && context.drumProfile) {
+      packets.push(...context.drumProfile.onDrumHit(event, context));
+    } else {
+      let extraAttr = {};
+      if (!isPercussion && context.pianoProfile) {
+        packets.push(...context.pianoProfile.noteArticulation(event, { channel, energy: context.energy, tension: context.tension }));
+        extraAttr = context.pianoProfile.noteAttribute(event, { energy: context.energy });
+      }
+      packets.push(ump.noteOn(event.pitch, { group, channel, velocity: event.velocity, detune, ...extraAttr }));
+    }
 
     this.voices.set(event.id, {
       id: event.id,

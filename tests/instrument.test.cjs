@@ -8,6 +8,7 @@ const { validateUMP } = require('../shared/protocol.cjs');
 const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
 const { Session } = require('../host/session.cjs');
 const { ump, MPETranslator, encodePitch79, ATTR_PITCH_7_9, PNRC_TIMBRE } = require('../host/ump-mpe.cjs');
+const { flex, PianoProfileGenerator, DrumProfileGenerator, ATTR_PROFILE_SPECIFIC, PNRC_PAN, PNRC_RELEASE_TIME, PNRC_VOLUME } = require('../host/ump-profiles.cjs');
 const { MockInstrument, VIRTUAL_INPUT_ID, VIRTUAL_INPUT_NAME } = require('../host/mock-instrument.cjs');
 
 let parseUMP;
@@ -179,6 +180,115 @@ test('MockInstrument plays audiobus-input-composer music as MIDI 2.0 UMP through
     await instrument.configure({ enabled: false });
     const ports = session.handle({ op: 'ports', client: 'c1' });
     assert.ok(!ports.inputs.some(p => p.id === virtualPort.id));
+  } finally {
+    instrument.destroy();
+    session.destroy();
+  }
+});
+
+test('MIDI 2.0 Flex Data (MT=0xD) builders round-trip through validateUMP and parseUMP', () => {
+  const tempo = parseUMP(validateUMP(flex.tempo(120)));
+  assert.equal(tempo.type, 'flexdata');
+  assert.equal(tempo.flexKind, 'tempo');
+  assert.equal(tempo.tenNsPerQuarter, 50_000_000);
+  assert.equal(tempo.bpm, 120);
+
+  const timeSig = parseUMP(validateUMP(flex.timeSignature(3, 2, 8)));
+  assert.equal(timeSig.flexKind, 'timesignature');
+  assert.equal(timeSig.numerator, 3);
+  assert.equal(timeSig.denominator, 4);
+
+  const metro = parseUMP(validateUMP(flex.metronome({ clocksPerPrimary: 24, barAccent1: 4, subdiv1: 2 })));
+  assert.equal(metro.flexKind, 'metronome');
+  assert.equal(metro.clocksPerPrimary, 24);
+  assert.equal(metro.barAccent1, 4);
+
+  const keySig = parseUMP(validateUMP(flex.keySignature(2, 'major'))); // D major = 2 sharps
+  assert.equal(keySig.flexKind, 'keysignature');
+  assert.equal(keySig.sharpsFlats, 2);
+  assert.equal(keySig.tonic, 4); // D = 4
+
+  const chord = parseUMP(validateUMP(flex.chordName('Bbmaj7/F')));
+  assert.equal(chord.flexKind, 'chordname');
+  assert.equal(chord.chord, 'Bb');
+  assert.equal(chord.chordType, 0x03); // Major 7th
+
+  // Multi-packet UTF-8 metadata text (> 12 bytes splits into Form 1 Start, 2 Continue, 3 End).
+  const chunks = flex.compositionName('Jazz · Joy (Evolutionary Motif)');
+  assert.ok(chunks.length >= 2);
+  const parsed = chunks.map(w => parseUMP(validateUMP(w)));
+  assert.equal(parsed[0].form, 1);
+  assert.equal(parsed[parsed.length - 1].form, 3);
+  assert.equal(parsed.map(p => p.text).join(''), 'Jazz · Joy (Evolutionary Motif)');
+});
+
+test('Piano Profile and Drum Profile generate spec-compliant MIDI 2.0 mock expression data', () => {
+  const piano = new PianoProfileGenerator();
+  const barPkts = piano.onBarChange({ barIdx: 0, genre: 'jazz', emotion: 'sadness', energy: 0.4, mpe: true }).map(w => parseUMP(validateUMP(w)));
+  assert.ok(barPkts.some(p => p.type === 'controlchange' && p.index === 64 && p.channel === 0), 'Expected 32-bit half-pedal Sustain CC 64');
+  assert.ok(barPkts.some(p => p.type === 'controlchange' && p.index === 67 && p.valueNormalized > 0.4), 'Expected 32-bit Soft Pedal CC 67');
+  assert.ok(barPkts.some(p => p.type === 'controlchange' && p.index === 66 && p.valueNormalized > 0.5), 'Expected 32-bit Sostenuto CC 66');
+
+  const artPkts = piano.noteArticulation({ part: 'melody', pitch: 64, velocity: 0.8 }, { channel: 1, energy: 0.5, tension: 0.6 }).map(w => parseUMP(validateUMP(w)));
+  assert.ok(artPkts.some(p => p.type === 'pernotecontroller' && p.index === PNRC_RELEASE_TIME));
+  assert.ok(artPkts.some(p => p.type === 'pernotecontroller' && p.index === PNRC_VOLUME));
+
+  const releasePkts = piano.releasePedals({ mpe: true }).map(w => parseUMP(validateUMP(w)));
+  assert.ok(releasePkts.every(p => p.type === 'controlchange' && p.value === 0));
+
+  const drums = new DrumProfileGenerator();
+  const kitPkts = drums.onPhraseStart({ genre: 'jazz' }).map(w => parseUMP(validateUMP(w)));
+  assert.equal(kitPkts[0].type, 'programchange');
+  assert.equal(kitPkts[0].channel, 9);
+  assert.equal(kitPkts[0].program, 32);
+
+  // Open hi-hat followed by closed hi-hat emits per-note pan/timbre/decay/pitch, Profile-Specific attr, and Poly Pressure choke.
+  const openHat = drums.onDrumHit({ pitch: 46, velocity: 0.75 }, { energy: 0.6, tension: 0.5 }).map(w => parseUMP(validateUMP(w)));
+  assert.ok(openHat.some(p => p.type === 'pernotecontroller' && p.index === PNRC_PAN && p.channel === 9));
+  assert.ok(openHat.some(p => p.type === 'pernotecontroller' && p.index === PNRC_TIMBRE && p.channel === 9));
+  assert.ok(openHat.some(p => p.type === 'pernotecontroller' && p.index === PNRC_RELEASE_TIME && p.channel === 9));
+  assert.ok(openHat.some(p => p.type === 'pernotepitchbend' && p.note === 46 && p.channel === 9));
+  const hatNote = openHat.find(p => p.type === 'noteon');
+  assert.equal(hatNote.attributeType, ATTR_PROFILE_SPECIFIC);
+
+  const closedHat = drums.onDrumHit({ pitch: 42, velocity: 0.8 }, { energy: 0.6, tension: 0.5 }).map(w => parseUMP(validateUMP(w)));
+  assert.ok(closedHat.some(p => p.type === 'polypressure' && p.note === 46 && p.channel === 9), 'Expected Poly Pressure choke on open hi-hat');
+});
+
+test('MockInstrument streams Flex Data, Piano Profile, and Drum Profile packets end-to-end', async () => {
+  const instrument = new MockInstrument({
+    enabled: true,
+    mpe: true,
+    flexData: true,
+    pianoProfile: true,
+    drumProfile: true,
+    options: { genre: 'pop', emotion: 'joy', tempo: 132 }
+  });
+  const backend = attachVirtualInput(createBackend({ mock: true }), instrument);
+  const received = [];
+  const session = new Session(backend, message => {
+    if (message.event === 'ump') received.push(parseUMP(validateUMP(message.words)));
+  });
+
+  try {
+    session.handle({ op: 'connect', client: 'c1', origin: 'https://example.com', sysex: false });
+    session.handle({ op: 'open', client: 'c1', port: `input:${VIRTUAL_INPUT_ID}` });
+    await instrument.start();
+    await new Promise(resolve => setTimeout(resolve, 260));
+
+    assert.ok(received.some(p => p.type === 'flexdata' && p.flexKind === 'tempo' && p.bpm === 132), 'Expected Flex Data tempo');
+    assert.ok(received.some(p => p.type === 'flexdata' && p.flexKind === 'timesignature'), 'Expected Flex Data time signature');
+    assert.ok(received.some(p => p.type === 'flexdata' && p.flexKind === 'keysignature'), 'Expected Flex Data key signature');
+    assert.ok(received.some(p => p.type === 'flexdata' && p.flexKind === 'chordname'), 'Expected Flex Data chord name');
+    assert.ok(received.some(p => p.type === 'flexdata' && p.flexKind === 'text'), 'Expected Flex Data metadata text');
+    assert.ok(received.some(p => p.type === 'controlchange' && p.index === 64), 'Expected Piano Profile CC 64 sustain');
+    assert.ok(received.some(p => p.type === 'pernotecontroller' && p.index === PNRC_PAN && p.channel === 9), 'Expected Drum Profile per-note pan');
+    assert.ok(received.some(p => p.type === 'noteon' && p.attributeType === ATTR_PROFILE_SPECIFIC), 'Expected Profile-Specific Note On attribute');
+
+    instrument.stop();
+    // Stopping releases sustain pedal to 0.
+    const lastCC64 = [...received].reverse().find(p => p.type === 'controlchange' && p.index === 64);
+    assert.equal(lastCC64?.value, 0);
   } finally {
     instrument.destroy();
     session.destroy();

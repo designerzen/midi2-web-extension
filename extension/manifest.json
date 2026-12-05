@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MIDI 2 Bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Connect approved websites to native MIDI and UMP devices through the MIDI 2 Bridge desktop app.",
   "minimum_chrome_version": "120",
   "permissions": [

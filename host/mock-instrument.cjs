@@ -4,6 +4,7 @@ const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { MPETranslator } = require('./ump-mpe.cjs');
+const { flex, PianoProfileGenerator, DrumProfileGenerator } = require('./ump-profiles.cjs');
 
 const VIRTUAL_INPUT_ID = 'audiobus-composer-mock';
 const VIRTUAL_INPUT_NAME = 'AudioBus Composer (MIDI 2.0)';
@@ -41,11 +42,16 @@ function clamp(v, min, max) {
 }
 
 class MockInstrument extends EventEmitter {
-  constructor({ enabled = true, mpe = true, options = {} } = {}) {
+  constructor({ enabled = true, mpe = true, flexData = true, pianoProfile = true, drumProfile = true, options = {} } = {}) {
     super();
     this.enabled = Boolean(enabled);
     this.playing = false;
+    this.flexData = Boolean(flexData);
+    this.pianoProfileEnabled = Boolean(pianoProfile);
+    this.drumProfileEnabled = Boolean(drumProfile);
     this.translator = new MPETranslator({ mpe });
+    this.piano = new PianoProfileGenerator();
+    this.drums = new DrumProfileGenerator();
     this.options = { ...DEFAULT_MUSIC, ...options, parts: [...(options.parts ?? DEFAULT_PARTS)] };
     this.composer = null;
     this.session = null;
@@ -55,6 +61,7 @@ class MockInstrument extends EventEmitter {
     this.expressionTimer = null;
     this.packetCount = 0;
     this.lastBar = -1;
+    this.lastBarKey = '';
     this.nowPlaying = null;
     this.catalog = {
       genres: ['pop', 'house', 'techno', 'boom-bap', 'trap', 'jazz', 'bossa', 'reggae', 'rock', 'galant', 'minimal', 'ambient', 'chiptune', 'dnb', 'funk', 'afrobeat', 'waltz', 'synthwave', 'latin', 'garage'],
@@ -136,6 +143,45 @@ class MockInstrument extends EventEmitter {
     };
   }
 
+  emitPhraseFlexData(phrase) {
+    if (!this.flexData || !phrase) return;
+    const o = this.options;
+    const isWaltz = o.genre === 'waltz';
+    const packets = [
+      flex.tempo(o.tempo),
+      flex.timeSignature(isWaltz ? 3 : 4, 2, 8),
+      flex.metronome({ clocksPerPrimary: 24, barAccent1: isWaltz ? 3 : 4, subdiv1: 2 }),
+      flex.keySignature(phrase.root ?? o.root, phrase.mode ?? o.mode),
+      ...flex.projectName('AudioBus Composer'),
+      ...flex.compositionName(`${o.genre} · ${o.emotion} (${o.algorithm})`),
+      ...flex.clipName(phrase.section || `Phrase ${phrase.index + 1}`)
+    ];
+    this.emitPackets(packets);
+  }
+
+  emitBarData(phrase, barIdx) {
+    const bar = phrase?.bars?.[barIdx];
+    const barKey = `${phrase?.index ?? 0}:${barIdx}`;
+    if (!bar || barKey === this.lastBarKey) return;
+    this.lastBarKey = barKey;
+    const packets = [];
+    if (this.flexData && bar.chord) {
+      packets.push(flex.chordName(bar.chord));
+      const label = bar.roman ? `${bar.chord} (${bar.roman})` : bar.chord;
+      packets.push(...flex.textEvent(label));
+    }
+    if (this.pianoProfileEnabled) {
+      packets.push(...this.piano.onBarChange({
+        barIdx,
+        genre: this.options.genre,
+        emotion: this.options.emotion,
+        energy: this.options.energy,
+        mpe: this.mpe
+      }));
+    }
+    this.emitPackets(packets);
+  }
+
   updateNowPlaying() {
     const phrase = this.currentPhrase;
     if (!this.playing || !phrase) {
@@ -153,6 +199,7 @@ class MockInstrument extends EventEmitter {
       bar: barIdx + 1,
       bars: phrase.bars.length
     };
+    this.emitBarData(phrase, barIdx);
     return changed;
   }
 
@@ -176,13 +223,22 @@ class MockInstrument extends EventEmitter {
         velocity: (bytes[2] ?? 64) / 127,
         duration: 0.5
       };
-      this.emitPackets(this.translator.noteOn(event, this.currentBarContext()));
+      const ctx = {
+        ...this.currentBarContext(),
+        pianoProfile: this.pianoProfileEnabled ? this.piano : null,
+        drumProfile: this.drumProfileEnabled ? this.drums : null
+      };
+      this.emitPackets(this.translator.noteOn(event, ctx));
       if (this.updateNowPlaying()) this.emit('change');
       return;
     }
 
     if (status === 0x80 || (status === 0x90 && (bytes[2] ?? 0) === 0)) {
-      this.emitPackets(this.translator.noteOff(record.eventId));
+      const event = this.eventsById.get(record.eventId);
+      const releaseVel = this.pianoProfileEnabled && event && event.part !== 'percussion'
+        ? this.piano.releaseVelocity(event, { energy: this.options.energy })
+        : undefined;
+      this.emitPackets(this.translator.noteOff(record.eventId, releaseVel));
     }
   }
 
@@ -197,6 +253,8 @@ class MockInstrument extends EventEmitter {
 
     this.packetCount = 0;
     this.lastBar = -1;
+    this.lastBarKey = '';
+    this.drums.reset();
     this.eventsById.clear();
     this.currentPhrase = null;
     this.playing = true;
@@ -213,6 +271,18 @@ class MockInstrument extends EventEmitter {
         // Keep a bounded lookup map so carried notes from the previous phrase still resolve.
         if (this.eventsById.size > 4096) this.eventsById.clear();
         for (const event of phrase.events) this.eventsById.set(event.id, event);
+        this.emitPhraseFlexData(phrase);
+        if (this.pianoProfileEnabled) {
+          this.emitPackets(this.piano.onPhraseStart({
+            genre: this.options.genre,
+            emotion: this.options.emotion,
+            energy: this.options.energy,
+            mpe: this.mpe
+          }));
+        }
+        if (this.drumProfileEnabled) {
+          this.emitPackets(this.drums.onPhraseStart({ genre: this.options.genre }));
+        }
         this.updateNowPlaying();
         this.emit('change');
       },
@@ -253,6 +323,8 @@ class MockInstrument extends EventEmitter {
     }
     this.playing = false;
     this.nowPlaying = null;
+    if (this.pianoProfileEnabled) this.emitPackets(this.piano.releasePedals({ mpe: this.mpe }));
+    this.drums.reset();
     this.emitPackets(this.translator.releaseAll());
     this.emit('change');
   }
@@ -269,9 +341,12 @@ class MockInstrument extends EventEmitter {
     if (session) {
       try { session.stop('stopped'); } catch {}
     }
+    if (this.pianoProfileEnabled) this.emitPackets(this.piano.releasePedals({ mpe: this.mpe }));
+    this.drums.reset();
     this.emitPackets(this.translator.releaseAll());
     this.eventsById.clear();
     this.currentPhrase = null;
+    this.lastBarKey = '';
     this.emit('change');
     return this.status();
   }
@@ -305,9 +380,17 @@ class MockInstrument extends EventEmitter {
     }
 
     if (typeof patch.mpe === 'boolean' && patch.mpe !== this.translator.mpe) {
+      if (this.playing && this.pianoProfileEnabled) this.emitPackets(this.piano.releasePedals({ mpe: this.mpe }));
       const packets = this.translator.setMpe(patch.mpe);
       if (this.playing) this.emitPackets(packets);
     }
+
+    if (typeof patch.flexData === 'boolean') this.flexData = patch.flexData;
+    if (typeof patch.pianoProfile === 'boolean' && patch.pianoProfile !== this.pianoProfileEnabled) {
+      if (!patch.pianoProfile && this.playing) this.emitPackets(this.piano.releasePedals({ mpe: this.mpe }));
+      this.pianoProfileEnabled = patch.pianoProfile;
+    }
+    if (typeof patch.drumProfile === 'boolean') this.drumProfileEnabled = patch.drumProfile;
 
     const next = { ...this.options };
     if (typeof patch.seed === 'string' && patch.seed.trim()) next.seed = patch.seed.trim().slice(0, 128);
@@ -365,6 +448,9 @@ class MockInstrument extends EventEmitter {
       enabled: this.enabled,
       playing: this.playing,
       mpe: this.translator.mpe,
+      flexData: this.flexData,
+      pianoProfile: this.pianoProfileEnabled,
+      drumProfile: this.drumProfileEnabled,
       portName: VIRTUAL_INPUT_NAME,
       activeVoices: this.translator.activeCount,
       packetCount: this.packetCount,
