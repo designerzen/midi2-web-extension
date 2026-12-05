@@ -9,11 +9,12 @@ const preferences = require('./settings.cjs');
 const launcher = require('./launcher.cjs');
 const { Updates, updateMode } = require('./updater.cjs');
 const { isPage } = require('./trust.cjs');
+const { TrayIndicator, trayState } = require('./tray-state.cjs');
 const { QUIT_CODE } = require('../shared/protocol.cjs');
 const page = path.join(__dirname, 'index.html');
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
-const state = { window: null, tray: null, server: null, settings: null, updates: null, instrument: null };
+const state = { window: null, tray: null, server: null, settings: null, updates: null, instrument: null, indicator: null };
 let backend, backendError = null, store, settingsFile, quitting = false, updating = false;
 let changing = Promise.resolve(), launcherError = null, stopping = null, drained = false;
 // Tests and demo mode must not change which app the user's browsers start.
@@ -47,6 +48,7 @@ function update() {
     if (quitting) return;
     if (state.window && !state.window.isDestroyed()) state.window.webContents.send('changed');
     if (!state.tray) return;
+    state.indicator.set(trayState(state.server.status()));
     const text = summary();
     state.tray.setToolTip(`MIDI 2 Bridge\n${text}`);
     state.tray.setContextMenu(Menu.buildFromTemplate([
@@ -65,6 +67,7 @@ async function startServer() {
   const override = process.env.MIDI2_BRIDGE_PORT;
   const server = state.server = new BridgeServer({ backend, store, port: override === undefined ? state.settings.port : Number(override) });
   server.on('change', update);
+  server.on('traffic', () => state.indicator?.activity());
   server.on('pairing', request => {
     if (smoke) return;
     showWindow();
@@ -184,9 +187,12 @@ async function start() {
   window.on('minimize', () => { if (state.settings.minimizeToTray && state.tray) hideWindow(); });
   window.on('close', event => { if (!quitting && state.tray) { event.preventDefault(); hideWindow(); } });
   try {
-    let image = nativeImage.createFromPath(path.join(__dirname, 'assets/tray.png'));
-    if (process.platform === 'darwin') image = image.resize({ width: 18, height: 18 });
-    state.tray = new Tray(image);
+    const images = Object.fromEntries(['red', 'orange', 'green', 'flash'].map(name => {
+      const image = nativeImage.createFromPath(path.join(__dirname, `assets/tray-${name}.png`));
+      return [name, process.platform === 'darwin' ? image.resize({ width: 18, height: 18 }) : image];
+    }));
+    state.tray = new Tray(images.red);
+    state.indicator = new TrayIndicator(name => { if (!state.tray.isDestroyed()) state.tray.setImage(images[name]); });
     state.tray.on('click', showWindow); state.tray.on('double-click', showWindow);
   } catch (error) { console.error('System tray unavailable:', error.message); }
   const hidden = state.tray && (state.settings.startInTray || process.argv.includes('--hidden'));
@@ -209,7 +215,7 @@ else {
     event.preventDefault();
     shutDown().then(() => { drained = true; app.quit(); });
   });
-  app.on('will-quit', () => { state.instrument?.destroy(); if (state.server) shutDown(); state.tray?.destroy(); });
+  app.on('will-quit', () => { state.instrument?.destroy(); if (state.server) shutDown(); state.indicator?.stop(); state.tray?.destroy(); });
   app.whenReady().then(start).catch(error => { console.error(error); app.exit(1); });
 }
 module.exports = { state };

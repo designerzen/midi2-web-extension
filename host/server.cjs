@@ -46,6 +46,7 @@ class BridgeServer extends EventEmitter {
     const connection = { id: randomUUID(), socket, origin, state: 'hello', clients: new Set(), alive: true };
     this.connections.set(connection.id, connection);
     connection.timer = setTimeout(() => socket.terminate(), this.helloTimeout);
+    this.changed();
     socket.on('error', () => {});
     socket.on('pong', () => { connection.alive = true; });
     socket.on('close', () => this.drop(connection));
@@ -112,13 +113,16 @@ class BridgeServer extends EventEmitter {
       const result = this.session.handle({ op: message.op, client, origin: message.origin, sysex: message.sysex, port: message.port, words: message.words, at: message.at });
       if (message.op === 'connect') { connection.clients.add(client); this.changed(); }
       if (message.op === 'disconnect') { connection.clients.delete(client); this.changed(); }
+      if (message.op === 'send') this.emit('traffic');
       this.write(connection, { id, result });
     } catch (error) { this.write(connection, { id, error: { message: error.message } }); }
   }
   route(message) {
     const split = message.client.indexOf('/');
     const connection = this.connections.get(message.client.slice(0, split));
-    if (connection) this.write(connection, { ...message, client: message.client.slice(split + 1) });
+    if (!connection) return;
+    this.write(connection, { ...message, client: message.client.slice(split + 1) });
+    if (message.event === 'ump') this.emit('traffic');
   }
   write(connection, message) {
     const { socket } = connection;
@@ -155,6 +159,8 @@ class BridgeServer extends EventEmitter {
     return { listening: !!this.server, port: this.port, error: this.error,
       pending: this.pending().map(c => ({ id: c.id, origin: c.origin, code: c.code })),
       paired: this.store.list().map(origin => ({ origin, connections: connections.filter(c => c.origin === origin && c.state === 'ready').length })),
+      connected: connections.filter(c => c.state === 'ready').length,
+      connecting: connections.filter(c => c.state === 'hello' || c.state === 'pairing').length,
       sessions: connections.reduce((total, c) => total + c.clients.size, 0) };
   }
   changed() { this.emit('change'); }

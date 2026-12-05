@@ -24,11 +24,13 @@ async function main() {
   assert.ok(tray && !tray.isDestroyed(), 'tray icon was not created');
   assert.equal(await run('typeof require'), 'undefined');
   await until(async () => (await run('document.querySelector("#server").textContent')).startsWith('Ready'), 'server status');
+  assert.equal(state.indicator.state, 'red');
   const client = await connect(server.port);
   const pairing = await client.next(message => message.type === 'pairing');
   await until(async () => (await run('document.querySelector("#pending").textContent')).includes(pairing.code), 'pairing request');
   await run('[...document.querySelectorAll("#pending button")].find(button => button.textContent === "Allow").click()');
   assert.ok((await client.next(message => message.type === 'ready')).token);
+  await until(() => state.indicator.state === 'green', 'a green tray icon');
   const reply = await client.request({ op: 'connect', client: 'smoke', origin: 'https://example.com' });
   assert.equal(reply.result.inputs.length, 1);
   window.minimize(); await until(() => !window.isVisible(), 'minimise to tray');
@@ -37,6 +39,7 @@ async function main() {
   assert.equal(window.isDestroyed(), false);
   assert.equal((await client.request({ op: 'ports', client: 'smoke' })).result.outputs.length, 1);
   client.close();
+  await until(() => state.indicator.state === 'red', 'a red tray icon');
   delete process.env.MIDI2_BRIDGE_PORT;
   const [first, second] = await Promise.all([freePort(), freePort()]);
   const previous = state.server;
