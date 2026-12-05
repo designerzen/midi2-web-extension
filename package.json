@@ -1,6 +1,6 @@
 {
   "name": "midi2-web-extension",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Tray-resident native MIDI 2.0 bridge for websites",
   "main": "desktop/main.cjs",
