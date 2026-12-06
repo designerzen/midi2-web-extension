@@ -4,28 +4,85 @@ const toggles = ['minimizeToTray', 'startInTray', 'launchAtLogin', 'browserLaunc
 const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const labelize = value => value.split('-').map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join(' ');
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
+
+/* Theme switcher (persisted locally: system -> light -> dark) */
+const THEME_KEY = 'midi2-bridge-theme';
+const THEME_MODES = ['system', 'light', 'dark'];
+const THEME_LABELS = { system: 'Theme: Auto', light: 'Theme: Light', dark: 'Theme: Dark' };
+
+function applyTheme(mode) {
+  const valid = THEME_MODES.includes(mode) ? mode : 'system';
+  if (valid === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', valid);
+  const btn = find('theme-toggle');
+  if (btn) {
+    btn.textContent = THEME_LABELS[valid];
+    btn.setAttribute('aria-label', `${THEME_LABELS[valid]}. Activate to change theme.`);
+  }
+  try { localStorage.setItem(THEME_KEY, valid); } catch {}
+}
+
+function initTheme() {
+  let saved = 'system';
+  try { saved = localStorage.getItem(THEME_KEY) || 'system'; } catch {}
+  applyTheme(saved);
+  const btn = find('theme-toggle');
+  if (btn) {
+    btn.onclick = () => {
+      const current = document.documentElement.getAttribute('data-theme') || 'system';
+      const next = THEME_MODES[(THEME_MODES.indexOf(current) + 1) % THEME_MODES.length];
+      applyTheme(next);
+    };
+  }
+}
+
 async function attempt(action) {
   try { find('problem').textContent = ''; await action(); }
   catch (error) { find('problem').textContent = error.message; }
   await refresh();
 }
-function row(title, detail, ...buttons) {
-  const item = document.createElement('li'), text = document.createElement('span'), small = document.createElement('small');
-  text.textContent = title; small.textContent = detail; item.append(text, small);
+
+function row(title, metaNodes, ...buttons) {
+  const item = document.createElement('li');
+  const text = document.createElement('span');
+  text.className = 'item-title';
+  text.textContent = title;
+  item.append(text);
+
+  if (metaNodes && metaNodes.length) {
+    const meta = document.createElement('span');
+    meta.className = 'item-meta';
+    meta.append(...metaNodes);
+    item.append(meta);
+  }
+
   for (const [label, action, kind] of buttons) {
-    const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.className = kind || '';
-    button.onclick = () => attempt(action); item.append(button);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.className = kind ? `${kind} compact` : 'compact';
+    button.onclick = () => attempt(action);
+    item.append(button);
   }
   return item;
 }
+
+function tag(text, cls = 'pill-tag') {
+  const el = document.createElement('span');
+  el.className = cls;
+  el.textContent = text;
+  return el;
+}
+
 // A device with both directions is one entry.
 function devices(inputs, outputs) {
   const found = new Map();
   for (const [direction, list] of [['In', inputs], ['Out', outputs]]) {
     for (const { name } of list) found.set(name, new Set(found.get(name)).add(direction));
   }
-  return [...found].map(([name, directions]) => [name, [...directions].join(' · ')]);
+  return [...found].map(([name, directions]) => [name, [...directions]]);
 }
+
 function headline(server, capabilities) {
   if (!server.listening) return [server.error ? 'bad' : '', server.error || 'Starting…'];
   if (capabilities.error) return ['bad', 'MIDI is unavailable'];
@@ -33,35 +90,67 @@ function headline(server, capabilities) {
   const connected = server.paired.reduce((total, item) => total + item.connections, 0);
   return connected ? ['good', `${count(connected, 'browser')} connected`] : ['', 'Ready · no browser connected'];
 }
+
 async function refresh() {
   try {
     const { capabilities, inputs, outputs, mock, server, settings, updates, instrument, packaged, extensionFolder, launcherError } = await window.bridge.status();
     const [tone, text] = headline(server, capabilities);
-    find('dot').className = `dot ${tone}`; find('server').textContent = text;
-    const warnings = [capabilities.error, !capabilities.error && !capabilities.umpSupport && 'This system supports MIDI 1.0 only.',
-      mock && 'Demo mode: no hardware is used.', launcherError].filter(Boolean);
-    find('warning').hidden = !warnings.length; find('warning').textContent = warnings.join('\n');
+    find('dot').className = `dot ${tone}`.trim();
+    find('server').textContent = text;
+
+    const warnings = [
+      capabilities.error,
+      !capabilities.error && !capabilities.umpSupport && 'This system supports MIDI 1.0 only.',
+      mock && 'Demo mode: no hardware is used.',
+      launcherError
+    ].filter(Boolean);
+    find('warning').hidden = !warnings.length;
+    find('warning').textContent = warnings.join('\n');
+
     find('requests').hidden = !server.pending.length;
     // Rebuild only on change so refreshes do not steal focus from a button being used.
-    list('pending', server.pending, request => row(request.code, '',
-      ['Allow', () => window.bridge.approve(request.id), 'primary'], ['Deny', () => window.bridge.deny(request.id)]));
-    list('devices', devices(inputs, outputs), ([name, directions]) => row(name, directions), 'No MIDI devices found');
+    list('pending', server.pending, request => row(
+      request.code,
+      [],
+      ['Allow', () => window.bridge.approve(request.id), 'primary'],
+      ['Deny', () => window.bridge.deny(request.id)]
+    ));
+
+    const deviceList = devices(inputs, outputs);
+    const countPill = find('devices-count');
+    if (countPill) {
+      countPill.textContent = count(deviceList.length, 'device');
+      countPill.className = deviceList.length ? 'pill live' : 'pill';
+    }
+    list('devices', deviceList, ([name, dirs]) => row(name, dirs.map(d => tag(d))), 'No MIDI devices found');
+
     renderInstrument(instrument);
-    list('paired', server.paired, item => row(server.paired.length > 1 ? `Extension ${item.origin.slice(-6)}` : 'Browser extension',
-      item.connections ? 'Connected' : 'Not connected', ['Remove', () => window.bridge.revoke(item.origin)]), 'None yet');
+
+    list('paired', server.paired, item => row(
+      server.paired.length > 1 ? `Extension ${item.origin.slice(-6)}` : 'Browser extension',
+      [tag(item.connections ? 'Connected' : 'Not connected', item.connections ? 'pill live' : 'pill')],
+      ['Remove', () => window.bridge.revoke(item.origin)]
+    ), 'No browsers paired yet');
+
     // Show the steps while they are needed, without overriding a later choice.
     const unpaired = !server.paired.length && !server.pending.length;
     if (unpaired !== wasUnpaired) find('setup').open = wasUnpaired = unpaired;
+
     for (const key of toggles) find(key).checked = settings[key];
-    find('launchAtLogin').parentElement.hidden = !packaged;
-    find('autoUpdate').parentElement.hidden = updates.mode === 'off';
+    find('launchAtLogin').closest('.toggle-row').hidden = !packaged;
+    find('autoUpdate').closest('.toggle-row').hidden = updates.mode === 'off';
     if (document.activeElement !== find('port')) find('port').value = settings.port;
+
     find('folder').title = extensionFolder;
     find('version').textContent = [`Version ${updates.version}`, describe(updates)].filter(Boolean).join(' · ');
-    find('update').hidden = !updates.action; find('update').textContent = updates.action || '';
-    find('update').className = ['ready', 'available'].includes(updates.state) ? 'primary' : '';
-  } catch (error) { find('problem').textContent = error.message; }
+    find('update').hidden = !updates.action;
+    find('update').textContent = updates.action || '';
+    find('update').className = ['ready', 'available'].includes(updates.state) ? 'primary compact' : 'compact';
+  } catch (error) {
+    find('problem').textContent = error.message;
+  }
 }
+
 function describe({ state, next, percent, error }) {
   if (state === 'checking') return 'Checking…';
   if (state === 'current') return 'Up to date';
@@ -72,17 +161,21 @@ function describe({ state, next, percent, error }) {
   if (state === 'error') return `Update failed: ${error}`;
   return '';
 }
+
 const rendered = new Map();
 let wasUnpaired, instrumentPlaying = false, catalogReady = false;
+
 function fillSelect(id, values, format = labelize) {
   const select = find(id);
   select.replaceChildren(...values.map(v => new Option(format(String(v)), String(v))));
 }
+
 function renderInstrument(inst) {
   const section = find('instrument');
   if (!inst) { section.hidden = true; return; }
   section.hidden = false;
   instrumentPlaying = inst.playing;
+
   if (!catalogReady && inst.catalog) {
     fillSelect('inst-genre', inst.catalog.genres);
     fillSelect('inst-emotion', inst.catalog.emotions);
@@ -92,6 +185,7 @@ function renderInstrument(inst) {
     fillSelect('inst-root', NOTE_NAMES.map((_, i) => i), i => NOTE_NAMES[Number(i)]);
     catalogReady = true;
   }
+
   const pill = find('inst-status');
   pill.className = inst.playing ? 'pill live' : 'pill';
   if (inst.playing) {
@@ -101,9 +195,12 @@ function renderInstrument(inst) {
   } else {
     pill.textContent = inst.enabled ? 'Ready' : 'Port off';
   }
+
   const toggle = find('inst-toggle');
   toggle.textContent = inst.playing ? 'Stop' : 'Play';
-  toggle.className = inst.playing ? '' : 'primary';
+  toggle.className = inst.playing ? 'danger' : 'primary';
+  toggle.setAttribute('aria-pressed', String(inst.playing));
+
   const o = inst.options;
   if (document.activeElement !== find('inst-genre')) find('inst-genre').value = o.genre;
   if (document.activeElement !== find('inst-emotion')) find('inst-emotion').value = o.emotion;
@@ -125,19 +222,26 @@ function renderInstrument(inst) {
     box.checked = o.parts.includes(box.dataset.part);
   }
 }
+
 function list(id, values, build, empty) {
   const key = JSON.stringify(values);
   if (rendered.get(id) === key) return;
   rendered.set(id, key);
   const items = values.map(build);
-  if (!items.length && empty) { const item = document.createElement('li'); item.className = 'empty'; item.textContent = empty; items.push(item); }
+  if (!items.length && empty) {
+    const item = document.createElement('li');
+    item.className = 'empty';
+    item.textContent = empty;
+    items.push(item);
+  }
   find(id).replaceChildren(...items);
 }
+
 for (const key of toggles) find(key).onchange = event => attempt(() => window.bridge.settings({ [key]: event.target.checked }));
 find('port-form').onsubmit = event => { event.preventDefault(); attempt(() => window.bridge.settings({ port: Number(find('port').value) })); };
 find('folder').onclick = () => attempt(() => window.bridge.openExtensionFolder());
 // Browsers refuse to open their own pages for another program, so hand over the address.
-find('copy').onclick = () => attempt(async () => { await window.bridge.copyExtensionsAddress(); find('copy').textContent = 'Copied: paste into the address bar'; });
+find('copy').onclick = () => attempt(async () => { await window.bridge.copyExtensionsAddress(); find('copy').textContent = 'Copied: paste into address bar'; });
 find('update').onclick = () => attempt(() => window.bridge.update());
 find('inst-toggle').onclick = () => attempt(() => instrumentPlaying ? window.bridge.instrumentStop() : window.bridge.instrumentStart());
 find('inst-shuffle').onclick = () => attempt(() => window.bridge.instrumentRandomize());
@@ -163,5 +267,7 @@ for (const box of document.querySelectorAll('[data-part]')) {
     attempt(() => window.bridge.instrumentConfig({ parts: selected }));
   };
 }
+
+initTheme();
 window.bridge.onChange(refresh);
 refresh();

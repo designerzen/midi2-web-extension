@@ -1,53 +1,245 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'"><title>MIDI 2 Bridge</title><link rel="stylesheet" href="style.css"></head>
-<body><main>
-<header><span id="dot" class="dot"></span><div><h1>MIDI 2 Bridge</h1><p id="server" role="status">Starting…</p></div></header>
-<p id="warning" class="warning" hidden></p>
-<section id="requests" aria-labelledby="requests-title" hidden><h2 id="requests-title">Allow this browser?</h2><p>Check that the extension shows the same code.</p><ul id="pending"></ul></section>
-<section aria-labelledby="devices-title"><h2 id="devices-title">Devices</h2><ul id="devices"></ul></section>
-<section id="instrument" aria-labelledby="instrument-title">
-<div class="section-head"><h2 id="instrument-title">Mock MIDI 2.0 Instrument</h2><span id="inst-status" class="pill">Stopped</span></div>
-<div class="inst-actions"><button id="inst-toggle" type="button" class="primary">Play</button><button id="inst-shuffle" type="button">Surprise me</button></div>
-<div class="inst-grid">
-<label class="field"><span>Genre</span><select id="inst-genre"></select></label>
-<label class="field"><span>Mood</span><select id="inst-emotion"></select></label>
-<label class="field"><span>Tempo <b id="inst-tempo-val">108 BPM</b></span><input id="inst-tempo" type="range" min="48" max="180" step="1"></label>
-<label class="field"><span>Energy <b id="inst-energy-val">55%</b></span><input id="inst-energy" type="range" min="0" max="100" step="5"></label>
-</div>
-<label class="mpe-toggle"><input type="checkbox" id="inst-mpe"> <span>MPE <small class="muted">(uncheck for standard MIDI 2.0 per-note)</small></span></label>
-<details id="inst-more"><summary>More options</summary>
-<div class="inst-grid more-grid">
-<label class="field"><span>Tuning</span><select id="inst-tuning"></select></label>
-<label class="field"><span>Algorithm</span><select id="inst-algorithm"></select></label>
-<label class="field"><span>Key</span><select id="inst-root"></select></label>
-<label class="field"><span>Mode</span><select id="inst-mode"></select></label>
-</div>
-<div class="parts-row" role="group" aria-label="Instrument parts">
-<label><input type="checkbox" data-part="melody"> Melody</label>
-<label><input type="checkbox" data-part="bass"> Bass</label>
-<label><input type="checkbox" data-part="harmony"> Harmony</label>
-<label><input type="checkbox" data-part="percussion"> Drums</label>
-</div>
-<div class="parts-row" role="group" aria-label="MIDI 2.0 profiles and Flex Data">
-<label><input type="checkbox" id="inst-piano"> Piano profile</label>
-<label><input type="checkbox" id="inst-drum"> Drum profile</label>
-<label><input type="checkbox" id="inst-flex"> Flex Data</label>
-</div>
-<label><input type="checkbox" id="inst-enabled"> Expose virtual MIDI 2.0 input port</label>
-</details>
-</section>
-<section aria-labelledby="browsers-title"><h2 id="browsers-title">Browsers</h2><ul id="paired"></ul>
-<details id="setup"><summary>Add a browser</summary><ol>
-<li><span>Open the extensions page in Chrome or Edge and turn on <b>Developer mode</b>.</span><button id="copy" type="button">Copy page address</button></li>
-<li><span>Click <b>Load unpacked</b> and choose the extension folder.</span><button id="folder" type="button">Open folder</button></li>
-<li><span>Click the MIDI 2 Bridge icon in the browser, then <b>Connect</b>.</span></li></ol></details></section>
-<section><details><summary>Settings</summary>
-<label><input type="checkbox" id="minimizeToTray"> Minimise to the tray</label>
-<label><input type="checkbox" id="startInTray"> Start hidden in the tray</label>
-<label><input type="checkbox" id="launchAtLogin"> Launch when I sign in</label>
-<label><input type="checkbox" id="browserLaunch"> Let the browser start this app</label>
-<label><input type="checkbox" id="autoUpdate"> Check for updates automatically</label>
-<form id="port-form"><label for="port">Port</label><input id="port" type="number" min="1024" max="65535" required><button>Apply</button></form>
-<p class="muted">If you change the port, change it in the extension too.</p></details></section>
-<p id="problem" role="alert"></p>
-<footer><span id="version"></span><button id="update" type="button" hidden></button></footer>
-</main><script src="renderer.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>MIDI 2 Bridge</title>
+  <link rel="stylesheet" href="../shared/design-system/tokens.css">
+  <link rel="stylesheet" href="../shared/design-system/components.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <main id="main-content" class="app-shell">
+    <header class="app-header">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 512 512" focusable="false">
+            <circle cx="61.44" cy="353.28" r="51.2"/>
+            <circle cx="118.43" cy="215.71" r="51.2"/>
+            <circle cx="256" cy="158.72" r="51.2"/>
+            <circle cx="393.57" cy="215.71" r="51.2"/>
+            <circle cx="450.56" cy="353.28" r="51.2"/>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <h1>MIDI 2 Bridge</h1>
+          <div class="status-line">
+            <span id="dot" class="dot" aria-hidden="true"></span>
+            <p id="server" role="status" aria-live="polite">Starting…</p>
+          </div>
+        </div>
+      </div>
+      <button id="theme-toggle" type="button" class="ghost compact" aria-label="Switch color theme">Theme</button>
+    </header>
+
+    <p id="warning" class="banner banner-warning" role="status" aria-live="polite" hidden></p>
+
+    <section id="requests" class="card card-accent" aria-labelledby="requests-title" hidden>
+      <div class="card-header">
+        <h2 id="requests-title" class="card-title">Allow this browser?</h2>
+        <span class="pill warn">Action required</span>
+      </div>
+      <p class="requests-hint">Check that your browser extension displays the exact same code.</p>
+      <ul id="pending" class="item-list"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="devices-title">
+      <div class="card-header">
+        <h2 id="devices-title" class="card-title">MIDI Devices</h2>
+        <span id="devices-count" class="pill">0 devices</span>
+      </div>
+      <ul id="devices" class="item-list"></ul>
+    </section>
+
+    <section id="instrument" class="card" aria-labelledby="instrument-title">
+      <div class="card-header">
+        <h2 id="instrument-title" class="card-title">Mock MIDI 2.0 Instrument</h2>
+        <span id="inst-status" class="pill" role="status" aria-live="polite">Stopped</span>
+      </div>
+
+      <div class="inst-actions">
+        <button id="inst-toggle" type="button" class="primary" aria-pressed="false">Play</button>
+        <button id="inst-shuffle" type="button">Surprise me</button>
+      </div>
+
+      <div class="inst-grid">
+        <label class="field">
+          <span class="field-label">Genre</span>
+          <select id="inst-genre"></select>
+        </label>
+        <label class="field">
+          <span class="field-label">Mood</span>
+          <select id="inst-emotion"></select>
+        </label>
+        <label class="field">
+          <span class="field-label">
+            <span>Tempo</span>
+            <span id="inst-tempo-val" class="field-value">108 BPM</span>
+          </span>
+          <input id="inst-tempo" type="range" min="48" max="180" step="1">
+        </label>
+        <label class="field">
+          <span class="field-label">
+            <span>Energy</span>
+            <span id="inst-energy-val" class="field-value">55%</span>
+          </span>
+          <input id="inst-energy" type="range" min="0" max="100" step="5">
+        </label>
+      </div>
+
+      <label class="toggle-row">
+        <span class="toggle-text">
+          <span class="toggle-title">MPE mode</span>
+          <span class="toggle-hint">Turn off for standard MIDI 2.0 per-note expression</span>
+        </span>
+        <input type="checkbox" role="switch" id="inst-mpe">
+      </label>
+
+      <details id="inst-more" class="disclosure">
+        <summary>More instrument options</summary>
+        <div class="disclosure-body">
+          <div class="inst-grid more-grid">
+            <label class="field">
+              <span class="field-label">Tuning</span>
+              <select id="inst-tuning"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">Algorithm</span>
+              <select id="inst-algorithm"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">Key</span>
+              <select id="inst-root"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">Mode</span>
+              <select id="inst-mode"></select>
+            </label>
+          </div>
+
+          <div class="option-group" role="group" aria-labelledby="parts-label">
+            <span id="parts-label" class="group-label">Instrument parts</span>
+            <div class="chip-group">
+              <label class="chip"><input type="checkbox" data-part="melody"> Melody</label>
+              <label class="chip"><input type="checkbox" data-part="bass"> Bass</label>
+              <label class="chip"><input type="checkbox" data-part="harmony"> Harmony</label>
+              <label class="chip"><input type="checkbox" data-part="percussion"> Drums</label>
+            </div>
+          </div>
+
+          <div class="option-group" role="group" aria-labelledby="profiles-label">
+            <span id="profiles-label" class="group-label">MIDI 2.0 profiles &amp; Flex Data</span>
+            <div class="chip-group">
+              <label class="chip"><input type="checkbox" id="inst-piano"> Piano profile</label>
+              <label class="chip"><input type="checkbox" id="inst-drum"> Drum profile</label>
+              <label class="chip"><input type="checkbox" id="inst-flex"> Flex Data</label>
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <span class="toggle-text">
+              <span class="toggle-title">Virtual MIDI 2.0 input port</span>
+              <span class="toggle-hint">Expose this mock instrument to connected browsers</span>
+            </span>
+            <input type="checkbox" role="switch" id="inst-enabled">
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="browsers-title">
+      <div class="card-header">
+        <h2 id="browsers-title" class="card-title">Browsers</h2>
+      </div>
+      <ul id="paired" class="item-list"></ul>
+
+      <details id="setup" class="disclosure">
+        <summary>Add a browser</summary>
+        <div class="disclosure-body">
+          <ol class="setup-steps">
+            <li>
+              <div class="step-content">
+                <p>Open the extensions page in Chrome or Edge and turn on <strong>Developer mode</strong>.</p>
+                <button id="copy" type="button" class="compact">Copy page address</button>
+              </div>
+            </li>
+            <li>
+              <div class="step-content">
+                <p>Click <strong>Load unpacked</strong> and choose the extension folder.</p>
+                <button id="folder" type="button" class="compact">Open folder</button>
+              </div>
+            </li>
+            <li>
+              <div class="step-content">
+                <p>Click the <strong>MIDI 2 Bridge</strong> icon in your browser toolbar, then click <strong>Connect</strong>.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </details>
+    </section>
+
+    <details class="disclosure-card">
+      <summary>Settings</summary>
+      <div class="disclosure-body">
+        <label class="toggle-row">
+          <span class="toggle-text">
+            <span class="toggle-title">Minimise to the tray</span>
+            <span class="toggle-hint">Keep running in the background when minimised</span>
+          </span>
+          <input type="checkbox" role="switch" id="minimizeToTray">
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-text">
+            <span class="toggle-title">Start hidden in the tray</span>
+            <span class="toggle-hint">Open quietly without showing this window</span>
+          </span>
+          <input type="checkbox" role="switch" id="startInTray">
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-text">
+            <span class="toggle-title">Launch when I sign in</span>
+            <span class="toggle-hint">Start MIDI 2 Bridge automatically on login</span>
+          </span>
+          <input type="checkbox" role="switch" id="launchAtLogin">
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-text">
+            <span class="toggle-title">Let the browser start this app</span>
+            <span class="toggle-hint">Allow the extension to wake the desktop bridge</span>
+          </span>
+          <input type="checkbox" role="switch" id="browserLaunch">
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-text">
+            <span class="toggle-title">Check for updates automatically</span>
+            <span class="toggle-hint">Notify when a newer release is ready</span>
+          </span>
+          <input type="checkbox" role="switch" id="autoUpdate">
+        </label>
+
+        <form id="port-form" class="port-form">
+          <label for="port" class="port-label">Connection port</label>
+          <div class="port-controls">
+            <input id="port" type="number" min="1024" max="65535" required class="tabular">
+            <button type="submit" class="compact">Apply</button>
+          </div>
+          <p class="muted">If you change the port here, update it in the browser extension too.</p>
+        </form>
+      </div>
+    </details>
+
+    <p id="problem" class="banner banner-danger" role="alert"></p>
+
+    <footer class="app-footer">
+      <span id="version" class="muted tabular"></span>
+      <button id="update" type="button" class="compact" hidden></button>
+    </footer>
+  </main>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

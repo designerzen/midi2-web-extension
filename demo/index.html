@@ -1,5 +1,88 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MIDI 2 Bridge · Test bench</title><link rel="stylesheet" href="style.css"></head>
-<body><main><p class="eyebrow">MIDI 2 BRIDGE / TEST BENCH</p><h1>Play beyond<br>seven bits.</h1><p class="intro">A page built on the midi2-bridge-client library.</p>
-<div class="actions"><button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button></div><p id="status" role="status">Start the desktop app, pair the extension, enable this site in its popup, then reload.</p>
-<section><h2>Output</h2><select id="output" aria-label="MIDI output"></select><div class="actions"><button id="note" disabled>Play middle C</button><button id="cc" disabled>Send high-resolution CC</button><button id="bend" disabled>Per-note pitch bend</button><button id="clear">Clear log</button></div></section>
-<section><h2>Messages from every input</h2><pre id="log" role="log" aria-live="off"></pre></section></main><script type="module" src="demo.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI 2 Bridge · Test bench</title>
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/components.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="bench-page">
+    <header class="bench-topbar">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 512 512" focusable="false">
+            <circle cx="61.44" cy="353.28" r="51.2"/>
+            <circle cx="118.43" cy="215.71" r="51.2"/>
+            <circle cx="256" cy="158.72" r="51.2"/>
+            <circle cx="393.57" cy="215.71" r="51.2"/>
+            <circle cx="450.56" cy="353.28" r="51.2"/>
+          </svg>
+        </span>
+        <span class="eyebrow">MIDI 2 Bridge · Test Bench</span>
+      </div>
+      <button id="theme-toggle" type="button" class="ghost compact" aria-label="Switch color theme">Theme: Auto</button>
+    </header>
+
+    <main id="main-content" class="bench-main">
+      <section class="hero" aria-labelledby="hero-title">
+        <h1 id="hero-title">Play beyond seven bits.</h1>
+        <p class="intro">Interactive test bench built on the <code>midi2-bridge-client</code> library for high-resolution UMP messaging.</p>
+
+        <div class="connect-bar">
+          <div class="actions">
+            <button id="connect" type="button" class="primary">Connect</button>
+            <button id="disconnect" type="button" disabled>Disconnect</button>
+          </div>
+          <p id="status" class="status-text" role="status" aria-live="polite">
+            Start the desktop app, pair the extension, enable this site in its popup, then reload.
+          </p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="output-title">
+        <div class="card-header">
+          <h2 id="output-title" class="card-title">MIDI Output</h2>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Target output port</span>
+          <select id="output" aria-label="MIDI output"></select>
+        </label>
+
+        <div class="test-grid">
+          <button id="note" type="button" class="test-btn" disabled>
+            <span class="test-btn-title">Play middle C</span>
+            <span class="test-btn-meta">16-bit velocity · Note 60</span>
+          </button>
+          <button id="cc" type="button" class="test-btn" disabled>
+            <span class="test-btn-title">Send high-resolution CC</span>
+            <span class="test-btn-meta">32-bit value · CC 74</span>
+          </button>
+          <button id="bend" type="button" class="test-btn" disabled>
+            <span class="test-btn-title">Per-note pitch bend</span>
+            <span class="test-btn-meta">MIDI 2.0 per-note · +25%</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="monitor-title">
+        <div class="card-header">
+          <h2 id="monitor-title" class="card-title">Messages from every input</h2>
+          <div class="monitor-controls">
+            <span id="log-count" class="pill">0 messages</span>
+            <button id="clear" type="button" class="compact">Clear log</button>
+          </div>
+        </div>
+        <pre id="log" class="midi-log" role="log" aria-live="off" aria-label="Incoming MIDI messages"></pre>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/demo.js"></script>
+</body>
+</html>

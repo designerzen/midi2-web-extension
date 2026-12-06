@@ -180,7 +180,7 @@ async function start() {
   // The logo is black or white, so match it to the taskbar's light or dark theme.
   const themedIcon = () => path.join(__dirname, nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? 'assets/icon-white.png' : 'assets/icon.png');
   const icon = themedIcon();
-  const window = state.window = new BrowserWindow({ show: false, width: 460, height: 720, minWidth: 380, minHeight: 460, useContentSize: true, backgroundColor: '#10151d', title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
+  const window = state.window = new BrowserWindow({ show: false, width: 500, height: 760, minWidth: 400, minHeight: 520, useContentSize: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0e14' : '#f4f6fa', title: 'MIDI 2 Bridge', icon, autoHideMenuBar: true, webPreferences: {
     preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true
   } });
   window.setMenu(null);

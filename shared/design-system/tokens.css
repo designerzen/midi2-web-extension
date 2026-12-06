@@ -1,0 +1,240 @@
+/* ==========================================================================
+   MIDI 2 Bridge Design Tokens
+   Source of truth: shared/design-system/tokens.json
+   Accessibility target: WCAG 2.2 AAA (>= 7:1 normal text, >= 3:1 UI elements)
+   ========================================================================== */
+
+:root {
+  color-scheme: dark light;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+
+  --text-xs: 0.8125rem;     /* 13px */
+  --text-sm: 0.875rem;      /* 14px */
+  --text-base: 0.9375rem;   /* 15px */
+  --text-md: 1rem;          /* 16px */
+  --text-lg: 1.1875rem;     /* 19px */
+  --text-xl: 1.5rem;        /* 24px */
+  --text-code: 1.875rem;    /* 30px */
+  --text-display: clamp(2.25rem, 6vw, 3.75rem);
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing scale (4px grid) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  /* Touch & pointer target sizes (WCAG 2.2 AAA 2.5.5) */
+  --target-min: 44px;
+  --target-compact: 38px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Focus ring */
+  --focus-width: 3px;
+  --focus-offset: 2px;
+
+  /* Dark Theme (Default) */
+  --bg-canvas: #0B0E14;
+  --bg-surface: #131822;
+  --bg-surface-raised: #1A2130;
+  --bg-surface-hover: #232C3F;
+  --bg-surface-active: #2B364D;
+  --bg-input: #0D1118;
+
+  --text-primary: #F3F6FC;
+  --text-secondary: #C2CEE2;
+  --text-muted: #A9B8D0;
+  --text-on-accent: #081121;
+
+  --border-subtle: #263146;
+  --border-default: #3C4B66;
+  --border-strong: #5A6E91;
+
+  --accent: #8AB4FF;
+  --accent-hover: #A8C7FF;
+  --accent-active: #70A1FA;
+  --accent-subtle-bg: #152542;
+  --accent-subtle-text: #BED6FF;
+  --accent-subtle-border: #3B62A8;
+
+  --status-success: #6EE7A8;
+  --status-success-bg: #0E2B1E;
+  --status-success-text: #8AF2BC;
+  --status-success-border: #297A52;
+
+  --status-warning: #FFD166;
+  --status-warning-bg: #2E2208;
+  --status-warning-text: #FFE294;
+  --status-warning-border: #9C7318;
+
+  --status-danger: #FF9E9E;
+  --status-danger-bg: #361318;
+  --status-danger-text: #FFC2C2;
+  --status-danger-border: #A63A46;
+
+  --status-neutral: #9BAAC2;
+  --status-neutral-bg: #1B2332;
+  --status-neutral-text: #C2CEE2;
+
+  --focus-ring: #A8C7FF;
+  --focus-ring-offset: #0B0E14;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.22);
+  --shadow-focus: 0 0 0 2px var(--focus-ring-offset), 0 0 0 5px var(--focus-ring);
+}
+
+/* Automatic Light Theme when system prefers light and user hasn't forced dark */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+
+    --bg-canvas: #F4F6FA;
+    --bg-surface: #FFFFFF;
+    --bg-surface-raised: #EDF1F7;
+    --bg-surface-hover: #E1E8F2;
+    --bg-surface-active: #D5DFEE;
+    --bg-input: #FFFFFF;
+
+    --text-primary: #0E141F;
+    --text-secondary: #2E3B4E;
+    --text-muted: #404E63;
+    --text-on-accent: #FFFFFF;
+
+    --border-subtle: #D4DCE8;
+    --border-default: #9AA8BE;
+    --border-strong: #63728A;
+
+    --accent: #1749A8;
+    --accent-hover: #103782;
+    --accent-active: #0C2B66;
+    --accent-subtle-bg: #E6EFFE;
+    --accent-subtle-text: #103782;
+    --accent-subtle-border: #7BA3EB;
+
+    --status-success: #0E6237;
+    --status-success-bg: #E6F6ED;
+    --status-success-text: #0B522D;
+    --status-success-border: #52A378;
+
+    --status-warning: #7A4D00;
+    --status-warning-bg: #FFF5DF;
+    --status-warning-text: #664000;
+    --status-warning-border: #C7922E;
+
+    --status-danger: #A61C24;
+    --status-danger-bg: #FDECEE;
+    --status-danger-text: #8A141B;
+    --status-danger-border: #D46A71;
+
+    --status-neutral: #4E5D75;
+    --status-neutral-bg: #EDF1F7;
+    --status-neutral-text: #2E3B4E;
+
+    --focus-ring: #1749A8;
+    --focus-ring-offset: #FFFFFF;
+
+    --shadow-card: 0 1px 2px rgba(14, 20, 31, 0.06), 0 4px 16px rgba(14, 20, 31, 0.04);
+  }
+}
+
+/* Explicit Light Theme override */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F4F6FA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-raised: #EDF1F7;
+  --bg-surface-hover: #E1E8F2;
+  --bg-surface-active: #D5DFEE;
+  --bg-input: #FFFFFF;
+
+  --text-primary: #0E141F;
+  --text-secondary: #2E3B4E;
+  --text-muted: #404E63;
+  --text-on-accent: #FFFFFF;
+
+  --border-subtle: #D4DCE8;
+  --border-default: #9AA8BE;
+  --border-strong: #63728A;
+
+  --accent: #1749A8;
+  --accent-hover: #103782;
+  --accent-active: #0C2B66;
+  --accent-subtle-bg: #E6EFFE;
+  --accent-subtle-text: #103782;
+  --accent-subtle-border: #7BA3EB;
+
+  --status-success: #0E6237;
+  --status-success-bg: #E6F6ED;
+  --status-success-text: #0B522D;
+  --status-success-border: #52A378;
+
+  --status-warning: #7A4D00;
+  --status-warning-bg: #FFF5DF;
+  --status-warning-text: #664000;
+  --status-warning-border: #C7922E;
+
+  --status-danger: #A61C24;
+  --status-danger-bg: #FDECEE;
+  --status-danger-text: #8A141B;
+  --status-danger-border: #D46A71;
+
+  --status-neutral: #4E5D75;
+  --status-neutral-bg: #EDF1F7;
+  --status-neutral-text: #2E3B4E;
+
+  --focus-ring: #1749A8;
+  --focus-ring-offset: #FFFFFF;
+
+  --shadow-card: 0 1px 2px rgba(14, 20, 31, 0.06), 0 4px 16px rgba(14, 20, 31, 0.04);
+}
+
+/* Explicit Dark Theme override */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* High contrast preference */
+@media (prefers-contrast: more) {
+  :root {
+    --border-subtle: var(--border-strong);
+    --border-default: var(--text-secondary);
+    --text-muted: var(--text-primary);
+    --text-secondary: var(--text-primary);
+    --focus-width: 4px;
+  }
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+  }
+}

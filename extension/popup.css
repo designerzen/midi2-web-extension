@@ -1,9 +1,156 @@
-:root{color-scheme:dark;font:14px/1.45 system-ui;background:#10151d;color:#eaf0f8}body{width:290px;padding:14px;margin:0}p{margin:8px 0;overflow-wrap:anywhere}
-header{display:flex;align-items:center;gap:9px}h1{font-size:15px;margin:0}.dot{width:10px;height:10px;border-radius:50%;background:#6b7a90}.dot.good{background:#5bd68a}.dot.wait{background:#f2c14e}.dot.bad{background:#ff7676}
-#link,#status,.muted{color:#a3b2c6}#code{font-size:28px;font-weight:600;letter-spacing:.14em;text-align:center}
-section{background:#18202c;border-radius:10px;padding:10px 12px;margin:12px 0}#origin{font-weight:600;margin:0}#status{margin:2px 0 8px}
-button{display:block;width:100%;border:0;border-radius:6px;background:#2a374a;color:inherit;padding:8px;margin-top:8px;font:inherit;cursor:pointer}button:hover{background:#35455d}button.primary{background:#bfd3ff;color:#152239}
-details{margin-top:10px}summary{cursor:pointer;color:#a3b2c6;font-size:12px}label{display:flex;align-items:center;gap:8px;padding:4px 0}#devices{padding-left:22px}
-.row{display:flex;gap:8px;margin-top:8px}.row input{flex:1;min-width:0;border:1px solid #3b4a60;border-radius:6px;background:#10151d;color:inherit;padding:6px 8px;font:inherit}.row button{width:auto;margin:0;padding:6px 14px}
-#pair:not([hidden])~#site button.primary{background:#2a374a;color:inherit}
-#message{color:#ffb4b4}#message:empty{display:none}[hidden]{display:none!important}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #8babff;outline-offset:2px}
+/* ==========================================================================
+   MIDI 2 Bridge Extension Popup Layout
+   Built on design-system/tokens.css & components.css
+   ========================================================================== */
+
+body {
+  width: 340px;
+}
+
+.popup-shell {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.popup-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.header-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.header-copy h1 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 3px;
+}
+
+.status-line p {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Pairing code display */
+.code-box {
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  text-align: center;
+}
+
+.code-label {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--status-warning-text);
+  margin-bottom: var(--space-1);
+}
+
+#code {
+  margin: 0;
+  color: var(--status-warning-text);
+}
+
+/* Site card */
+.card {
+  padding: var(--space-4);
+}
+
+.site-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.site-origin {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+#status {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.site-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+button.full {
+  width: 100%;
+}
+
+/* De-emphasise site primary CTA while desktop pairing is still needed */
+#pair:not([hidden]) ~ #site button.primary {
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+
+/* Device checklist */
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.device-list label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-compact);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.muted-card {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Port disclosure */
+.disclosure-card {
+  padding: 0 var(--space-4);
+}
+
+.port-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.port-row input {
+  flex: 1;
+  min-width: 0;
+}

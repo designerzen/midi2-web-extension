@@ -1,11 +1,92 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MIDI 2 Bridge</title><link rel="stylesheet" href="popup.css"></head>
-<body><header><span id="dot" class="dot"></span><h1>MIDI 2 Bridge</h1></header>
-<p id="link" role="status">Checking…</p><p id="code" hidden></p><button id="pair" type="button" class="primary" hidden>Connect</button>
-<section id="site" hidden><p id="origin"></p><p id="status" role="status"></p>
-<button id="enable" type="button" class="primary" hidden></button><button id="reload" type="button" class="primary" hidden>Reload page</button><button id="disable" type="button" hidden>Turn off for this site</button>
-<details><summary>Site options</summary><label><input type="checkbox" id="all-devices" checked> All MIDI devices</label><div id="devices" hidden></div>
-<label><input type="checkbox" id="sysex"> System Exclusive (trusted sites only)</label></details></section>
-<p id="unavailable" class="muted" hidden>Open a website to turn on MIDI for it.</p>
-<p id="message" role="alert"></p>
-<details><summary>Connection port</summary><div class="row"><input id="port" type="number" min="1024" max="65535" aria-label="Port"><button id="save-port" type="button">Save</button></div></details>
-<script src="popup.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI 2 Bridge</title>
+  <link rel="stylesheet" href="design-system/tokens.css">
+  <link rel="stylesheet" href="design-system/components.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup-shell">
+    <header class="popup-header">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 512 512" focusable="false">
+          <circle cx="61.44" cy="353.28" r="51.2"/>
+          <circle cx="118.43" cy="215.71" r="51.2"/>
+          <circle cx="256" cy="158.72" r="51.2"/>
+          <circle cx="393.57" cy="215.71" r="51.2"/>
+          <circle cx="450.56" cy="353.28" r="51.2"/>
+        </svg>
+      </span>
+      <div class="header-copy">
+        <h1>MIDI 2 Bridge</h1>
+        <div class="status-line">
+          <span id="dot" class="dot" aria-hidden="true"></span>
+          <p id="link" role="status" aria-live="polite">Checking…</p>
+        </div>
+      </div>
+    </header>
+
+    <div id="code-wrap" class="code-box" hidden>
+      <span class="code-label">Pairing code</span>
+      <p id="code" class="pairing-code" hidden></p>
+    </div>
+
+    <button id="pair" type="button" class="primary full" hidden>Connect</button>
+
+    <section id="site" class="card" aria-labelledby="origin" hidden>
+      <div class="site-head">
+        <h2 id="origin" class="site-origin"></h2>
+        <p id="status" class="pill" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="site-actions">
+        <button id="enable" type="button" class="primary full" hidden></button>
+        <button id="reload" type="button" class="primary full" hidden>Reload page</button>
+        <button id="disable" type="button" class="full" hidden>Turn off for this site</button>
+      </div>
+
+      <details class="disclosure">
+        <summary>Site options</summary>
+        <div class="disclosure-body">
+          <label class="toggle-row">
+            <span class="toggle-text">
+              <span class="toggle-title">All MIDI devices</span>
+              <span class="toggle-hint">Allow access to every connected port</span>
+            </span>
+            <input type="checkbox" role="switch" id="all-devices" checked>
+          </label>
+
+          <div id="devices" class="device-list" role="group" aria-label="Allowed MIDI devices" hidden></div>
+
+          <label class="toggle-row">
+            <span class="toggle-text">
+              <span class="toggle-title">System Exclusive (SysEx)</span>
+              <span class="toggle-hint">Enable for trusted sites only</span>
+            </span>
+            <input type="checkbox" role="switch" id="sysex">
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <p id="unavailable" class="card muted-card" hidden>Open a website to turn on MIDI for it.</p>
+
+    <p id="message" class="banner banner-danger" role="alert"></p>
+
+    <details class="disclosure-card">
+      <summary>Connection port</summary>
+      <div class="disclosure-body">
+        <div class="port-row">
+          <input id="port" type="number" min="1024" max="65535" aria-label="Connection port" class="tabular">
+          <button id="save-port" type="button" class="compact">Save</button>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>
