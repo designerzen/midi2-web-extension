@@ -672,10 +672,78 @@ details[open] > summary::after {
   color: var(--text-primary);
 }
 
+/* Inline SVG icons inside buttons, tabs, and headers */
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Segmented Tab Navigation (WCAG 2.2 AAA) */
+.tablist {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.tab {
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  gap: var(--space-2);
+}
+
+.tab:hover:not([aria-selected="true"]) {
+  background: var(--bg-surface-raised);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent-subtle-bg);
+  color: var(--accent-subtle-text);
+  border-color: var(--accent-subtle-border);
+}
+
+.tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--status-success);
+  flex: none;
+}
+
+.tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 /* Forced colors / Windows High Contrast Mode support */
 @media (forced-colors: active) {
   .card,
   details.disclosure-card,
+  .tablist,
   button,
   select,
   input[type="number"],
@@ -686,7 +754,8 @@ details[open] > summary::after {
     border: 1px solid CanvasText;
   }
 
-  button.primary {
+  button.primary,
+  .tab[aria-selected="true"] {
     background: Highlight;
     color: HighlightText;
     border-color: Highlight;

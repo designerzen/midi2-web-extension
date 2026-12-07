@@ -6,7 +6,7 @@ let messageCount = 0;
 /* Theme switcher (persisted locally: system -> light -> dark) */
 const THEME_KEY = 'midi2-bench-theme';
 const THEME_MODES = ['system', 'light', 'dark'];
-const THEME_LABELS = { system: 'Theme: Auto', light: 'Theme: Light', dark: 'Theme: Dark' };
+const THEME_LABELS = { system: 'Auto', light: 'Light', dark: 'Dark' };
 
 function applyTheme(mode) {
   const valid = THEME_MODES.includes(mode) ? mode : 'system';
@@ -14,8 +14,9 @@ function applyTheme(mode) {
   else document.documentElement.setAttribute('data-theme', valid);
   const btn = find('theme-toggle');
   if (btn) {
-    btn.textContent = THEME_LABELS[valid];
-    btn.setAttribute('aria-label', `${THEME_LABELS[valid]}. Activate to change theme.`);
+    const label = find('theme-label');
+    if (label) label.textContent = THEME_LABELS[valid];
+    btn.setAttribute('aria-label', `Theme: ${THEME_LABELS[valid]}. Activate to change theme.`);
   }
   try { localStorage.setItem(THEME_KEY, valid); } catch {}
 }

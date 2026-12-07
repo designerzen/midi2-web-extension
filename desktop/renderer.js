@@ -5,10 +5,63 @@ const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A'
 const labelize = value => value.split('-').map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join(' ');
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICON_PATHS = {
+  check: [['polyline', { points: '20 6 9 17 4 12' }]],
+  x: [['line', { x1: '18', y1: '6', x2: '6', y2: '18' }], ['line', { x1: '6', y1: '6', x2: '18', y2: '18' }]],
+  trash: [['polyline', { points: '3 6 5 6 21 6' }], ['path', { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' }], ['path', { d: 'M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2' }]],
+  play: [['polygon', { points: '6,4 20,12 6,20' }]],
+  stop: [['rect', { x: '6', y: '6', width: '12', height: '12', rx: '2' }]],
+  download: [['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['polyline', { points: '7 10 12 15 17 10' }], ['line', { x1: '12', y1: '15', x2: '12', y2: '3' }]],
+  sun: [['circle', { cx: '12', cy: '12', r: '4' }], ['path', { d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41' }]],
+  moon: [['path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]],
+  contrast: [['circle', { cx: '12', cy: '12', r: '9' }], ['path', { d: 'M12 3v18a9 9 0 0 0 0-18z' }]]
+};
+
+function makeIcon(name, filled = false) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', filled ? 'icon icon-fill' : 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tagName, attrs] of ICON_PATHS[name] || []) {
+    const el = document.createElementNS(SVG_NS, tagName);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.append(el);
+  }
+  return svg;
+}
+
+/* Accessible Tablist with ArrowLeft / ArrowRight / Home / End keyboard navigation */
+function initTabs() {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const activate = (tab, moveFocus = false) => {
+    for (const t of tabs) {
+      const selected = t === tab;
+      t.setAttribute('aria-selected', String(selected));
+      t.tabIndex = selected ? 0 : -1;
+      const panel = find(t.getAttribute('aria-controls'));
+      if (panel) panel.hidden = !selected;
+    }
+    if (moveFocus) tab.focus();
+  };
+
+  for (const tab of tabs) {
+    tab.onclick = () => activate(tab);
+    tab.onkeydown = event => {
+      const idx = tabs.indexOf(tab);
+      if (event.key === 'ArrowRight') { event.preventDefault(); activate(tabs[(idx + 1) % tabs.length], true); }
+      else if (event.key === 'ArrowLeft') { event.preventDefault(); activate(tabs[(idx - 1 + tabs.length) % tabs.length], true); }
+      else if (event.key === 'Home') { event.preventDefault(); activate(tabs[0], true); }
+      else if (event.key === 'End') { event.preventDefault(); activate(tabs[tabs.length - 1], true); }
+    };
+  }
+}
+
 /* Theme switcher (persisted locally: system -> light -> dark) */
 const THEME_KEY = 'midi2-bridge-theme';
 const THEME_MODES = ['system', 'light', 'dark'];
-const THEME_LABELS = { system: 'Theme: Auto', light: 'Theme: Light', dark: 'Theme: Dark' };
+const THEME_LABELS = { system: 'Auto', light: 'Light', dark: 'Dark' };
+const THEME_ICONS = { system: 'contrast', light: 'sun', dark: 'moon' };
 
 function applyTheme(mode) {
   const valid = THEME_MODES.includes(mode) ? mode : 'system';
@@ -16,8 +69,13 @@ function applyTheme(mode) {
   else document.documentElement.setAttribute('data-theme', valid);
   const btn = find('theme-toggle');
   if (btn) {
-    btn.textContent = THEME_LABELS[valid];
-    btn.setAttribute('aria-label', `${THEME_LABELS[valid]}. Activate to change theme.`);
+    const label = find('theme-label');
+    if (label) label.textContent = THEME_LABELS[valid];
+    const oldIcon = find('theme-icon');
+    const newIcon = makeIcon(THEME_ICONS[valid]);
+    newIcon.id = 'theme-icon';
+    if (oldIcon) oldIcon.replaceWith(newIcon);
+    btn.setAttribute('aria-label', `Theme: ${THEME_LABELS[valid]}. Activate to switch theme.`);
   }
   try { localStorage.setItem(THEME_KEY, valid); } catch {}
 }
@@ -56,11 +114,14 @@ function row(title, metaNodes, ...buttons) {
     item.append(meta);
   }
 
-  for (const [label, action, kind] of buttons) {
+  for (const [label, action, kind, iconName] of buttons) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
     button.className = kind ? `${kind} compact` : 'compact';
+    if (iconName) button.append(makeIcon(iconName));
+    const span = document.createElement('span');
+    span.textContent = label;
+    button.append(span);
     button.onclick = () => attempt(action);
     item.append(button);
   }
@@ -112,8 +173,8 @@ async function refresh() {
     list('pending', server.pending, request => row(
       request.code,
       [],
-      ['Allow', () => window.bridge.approve(request.id), 'primary'],
-      ['Deny', () => window.bridge.deny(request.id)]
+      ['Allow', () => window.bridge.approve(request.id), 'primary', 'check'],
+      ['Deny', () => window.bridge.deny(request.id), '', 'x']
     ));
 
     const deviceList = devices(inputs, outputs);
@@ -129,7 +190,7 @@ async function refresh() {
     list('paired', server.paired, item => row(
       server.paired.length > 1 ? `Extension ${item.origin.slice(-6)}` : 'Browser extension',
       [tag(item.connections ? 'Connected' : 'Not connected', item.connections ? 'pill live' : 'pill')],
-      ['Remove', () => window.bridge.revoke(item.origin)]
+      ['Remove', () => window.bridge.revoke(item.origin), '', 'trash']
     ), 'No browsers paired yet');
 
     // Show the steps while they are needed, without overriding a later choice.
@@ -143,9 +204,13 @@ async function refresh() {
 
     find('folder').title = extensionFolder;
     find('version').textContent = [`Version ${updates.version}`, describe(updates)].filter(Boolean).join(' · ');
-    find('update').hidden = !updates.action;
-    find('update').textContent = updates.action || '';
-    find('update').className = ['ready', 'available'].includes(updates.state) ? 'primary compact' : 'compact';
+
+    const updateBtn = find('update');
+    updateBtn.hidden = !updates.action;
+    if (updates.action) {
+      updateBtn.replaceChildren(makeIcon('download'), Object.assign(document.createElement('span'), { textContent: updates.action }));
+      updateBtn.className = ['ready', 'available'].includes(updates.state) ? 'primary compact' : 'compact';
+    }
   } catch (error) {
     find('problem').textContent = error.message;
   }
@@ -172,8 +237,16 @@ function fillSelect(id, values, format = labelize) {
 
 function renderInstrument(inst) {
   const section = find('instrument');
-  if (!inst) { section.hidden = true; return; }
+  const testTab = find('tab-test');
+  const liveDot = find('test-live-dot');
+  if (!inst) {
+    section.hidden = true;
+    if (testTab) testTab.hidden = true;
+    return;
+  }
   section.hidden = false;
+  if (testTab) testTab.hidden = false;
+  if (liveDot) liveDot.hidden = !inst.playing;
   instrumentPlaying = inst.playing;
 
   if (!catalogReady && inst.catalog) {
@@ -197,7 +270,12 @@ function renderInstrument(inst) {
   }
 
   const toggle = find('inst-toggle');
-  toggle.textContent = inst.playing ? 'Stop' : 'Play';
+  const label = find('inst-toggle-label');
+  if (label) label.textContent = inst.playing ? 'Stop' : 'Play';
+  const oldIcon = find('inst-toggle-icon');
+  const newIcon = makeIcon(inst.playing ? 'stop' : 'play', true);
+  newIcon.id = 'inst-toggle-icon';
+  if (oldIcon) oldIcon.replaceWith(newIcon);
   toggle.className = inst.playing ? 'danger' : 'primary';
   toggle.setAttribute('aria-pressed', String(inst.playing));
 
@@ -241,7 +319,11 @@ for (const key of toggles) find(key).onchange = event => attempt(() => window.br
 find('port-form').onsubmit = event => { event.preventDefault(); attempt(() => window.bridge.settings({ port: Number(find('port').value) })); };
 find('folder').onclick = () => attempt(() => window.bridge.openExtensionFolder());
 // Browsers refuse to open their own pages for another program, so hand over the address.
-find('copy').onclick = () => attempt(async () => { await window.bridge.copyExtensionsAddress(); find('copy').textContent = 'Copied: paste into address bar'; });
+find('copy').onclick = () => attempt(async () => {
+  await window.bridge.copyExtensionsAddress();
+  const label = find('copy').querySelector('span');
+  if (label) label.textContent = 'Copied address';
+});
 find('update').onclick = () => attempt(() => window.bridge.update());
 find('inst-toggle').onclick = () => attempt(() => instrumentPlaying ? window.bridge.instrumentStop() : window.bridge.instrumentStart());
 find('inst-shuffle').onclick = () => attempt(() => window.bridge.instrumentRandomize());
@@ -268,6 +350,7 @@ for (const box of document.querySelectorAll('[data-part]')) {
   };
 }
 
+initTabs();
 initTheme();
 window.bridge.onChange(refresh);
 refresh();

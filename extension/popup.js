@@ -34,7 +34,7 @@ function showSite() {
   statusEl.textContent = saved ? 'MIDI on' : 'MIDI off';
   statusEl.className = saved ? 'pill live' : 'pill';
   find('enable').hidden = !!saved && !changed;
-  find('enable').textContent = saved ? 'Save changes' : 'Enable MIDI on this site';
+  find('enable-label').textContent = saved ? 'Save changes' : 'Enable MIDI on this site';
   find('disable').hidden = !saved;
 }
 

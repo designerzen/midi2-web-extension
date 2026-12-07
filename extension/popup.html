@@ -34,7 +34,7 @@
       <p id="code" class="pairing-code" hidden></p>
     </div>
 
-    <button id="pair" type="button" class="primary full" hidden>Connect</button>
+    <button id="pair" type="button" class="primary full" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Connect</span></button>
 
     <section id="site" class="card" aria-labelledby="origin" hidden>
       <div class="site-head">
@@ -43,9 +43,9 @@
       </div>
 
       <div class="site-actions">
-        <button id="enable" type="button" class="primary full" hidden></button>
-        <button id="reload" type="button" class="primary full" hidden>Reload page</button>
-        <button id="disable" type="button" class="full" hidden>Turn off for this site</button>
+        <button id="enable" type="button" class="primary full" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span id="enable-label">Enable MIDI on this site</span></button>
+        <button id="reload" type="button" class="primary full" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Reload page</span></button>
+        <button id="disable" type="button" class="full" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg><span>Turn off for this site</span></button>
       </div>
 
       <details class="disclosure">
@@ -81,7 +81,7 @@
       <div class="disclosure-body">
         <div class="port-row">
           <input id="port" type="number" min="1024" max="65535" aria-label="Connection port" class="tabular">
-          <button id="save-port" type="button" class="compact">Save</button>
+          <button id="save-port" type="button" class="compact"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span>Save</span></button>
         </div>
       </div>
     </details>

@@ -93,6 +93,9 @@ test('all three GUI surfaces wire design system tokens and required accessibilit
   assert.match(desktop, /tokens\.css/);
   assert.match(desktop, /components\.css/);
   assert.match(desktop, /class="skip-link"/);
+  assert.match(desktop, /role="tablist"/);
+  assert.match(desktop, /role="tab"/);
+  assert.match(desktop, /role="tabpanel"/);
   assert.match(desktop, /role="status"/);
   assert.match(desktop, /role="alert"/);
   assert.match(desktop, /role="switch"/);

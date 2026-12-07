@@ -4,7 +4,7 @@
    ========================================================================== */
 
 .app-shell {
-  max-width: 580px;
+  max-width: 560px;
   min-height: 100vh;
   margin: 0 auto;
   padding: var(--space-5);
@@ -18,7 +18,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-bottom: var(--space-1);
 }
 
 .brand-group {
@@ -68,19 +67,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Instrument controls */
+/* Compact Test / Instrument controls */
 .inst-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .inst-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .more-grid {
@@ -158,11 +157,8 @@
   color: var(--text-primary);
 }
 
-/* Port form in Settings */
+/* Port form in Settings tab */
 .port-form {
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
