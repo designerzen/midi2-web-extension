@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIDI transport lab</title>
+<link rel="stylesheet" href="design-system/tokens.css"><link rel="stylesheet" href="design-system/components.css">
+<link rel="stylesheet" href="transport-lab.css"></head>
+<body><main><h1>MIDI transport lab</h1>
+<p>Compare paired WebSocket and experimental WebRTC MIDI connections. Use the development transport lab host for WebRTC. The normal desktop app continues to use WebSocket.</p>
+<section class="card"><label for="address">Bridge address</label><input id="address" type="text" value="ws://127.0.0.1:38621" spellcheck="false">
+<div class="actions"><button id="connect" type="button">Connect WebSocket</button><button id="rtc" type="button" disabled>Try WebRTC</button><button id="disconnect" type="button">Disconnect</button></div>
+<p id="status" role="status" aria-live="polite">Disconnected</p>
+<p>Match the pairing code in the host terminal and type it there to approve. Pairing tokens stay separate from your normal bridge connection.</p></section>
+<section class="card"><h2>Measure round-trip timing</h2>
+<p>Sends 150 clock requests and checks a MIDI loopback packet through the mock host. Jitter is the mean absolute change between successive round trips. Late means a round trip over 10 ms; it is not a one-way playback deadline.</p>
+<div class="actions"><button id="measure" type="button" disabled>Measure current transport</button><button id="expression" type="button" disabled>Measure 5 ms lifetime probes</button><button id="download" type="button">Download results</button></div>
+<p id="message" role="alert"></p><pre id="results">No measurements yet.</pre>
+<p>Unordered probes have a 5 ms transport lifetime and contain no MIDI. This lifetime limits retransmission effort, not total end-to-end delay. Notes, sustain and SysEx always use a reliable ordered channel. WebRTC uses local ICE candidates with no external STUN or TURN servers. An active transport failure ends the MIDI session; reconnect with WebSocket to start a new one.</p></section>
+</main><script src="transport-lab.js"></script></body></html>

@@ -60,6 +60,9 @@
           </label>
 
           <div id="devices" class="device-list" role="group" aria-label="Allowed MIDI devices" hidden></div>
+          <label for="receive-buffer">Input timing buffer (ms)</label>
+          <input id="receive-buffer" type="number" min="0" max="100" value="0">
+          <p class="muted">0 delivers immediately. A small buffer can smooth network jitter and adds the same amount of delay.</p>
 
           <label class="toggle-row">
             <span class="toggle-text">
@@ -77,12 +80,22 @@
     <p id="message" class="banner banner-danger" role="alert"></p>
 
     <details class="disclosure-card">
-      <summary>Connection port</summary>
+      <summary>Bridge connection</summary>
       <div class="disclosure-body">
+        <p class="muted">Use this computer or paste an address from another computer’s MIDI 2 Bridge. Every receiver can connect to the same host.</p>
+        <label for="address">Bridge address</label>
+        <input id="address" type="text" placeholder="ws://192.168.1.20:38620" spellcheck="false" autocomplete="off">
+        <button id="save-connection" type="button" class="primary compact">Save &amp; connect</button>
+        <button id="local-connection" type="button" class="compact">Use this computer</button>
+        <button id="use-page-connection" type="button" class="compact" hidden>Use this bridge</button>
+        <p id="connection-address" class="muted" role="status"></p>
+        <button id="transport-lab" type="button" class="compact">Open transport lab</button>
+        <details><summary>Port only</summary>
         <div class="port-row">
           <input id="port" type="number" min="1024" max="65535" aria-label="Connection port" class="tabular">
           <button id="save-port" type="button" class="compact"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span>Save</span></button>
         </div>
+        </details>
       </div>
     </details>
   </main>

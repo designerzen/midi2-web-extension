@@ -154,3 +154,5 @@ button.full {
   flex: 1;
   min-width: 0;
 }
+.disclosure-card #address { width: 100%; min-width: 0; }
+#connection-address { overflow-wrap: anywhere; }

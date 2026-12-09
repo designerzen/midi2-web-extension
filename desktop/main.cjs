@@ -4,6 +4,7 @@ const path = require('node:path');
 const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
 const { MockInstrument } = require('../host/mock-instrument.cjs');
 const { BridgeServer } = require('../host/server.cjs');
+const { connectionCards } = require('../host/network.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
 const preferences = require('./settings.cjs');
 const launcher = require('./launcher.cjs');
@@ -65,7 +66,7 @@ function update() {
 }
 async function startServer() {
   const override = process.env.MIDI2_BRIDGE_PORT;
-  const server = state.server = new BridgeServer({ backend, store, port: override === undefined ? state.settings.port : Number(override) });
+  const server = state.server = new BridgeServer({ backend, store, networkSharing: state.settings.networkSharing, port: override === undefined ? state.settings.port : Number(override) });
   server.on('change', update);
   server.on('traffic', () => state.indicator?.activity());
   server.on('pairing', request => {
@@ -128,11 +129,11 @@ async function applySettings(patch) {
   if (app.isPackaged && state.settings.launchAtLogin !== previous.launchAtLogin) app.setLoginItemSettings({ openAtLogin: state.settings.launchAtLogin, args: ['--hidden'] });
   if (state.settings.browserLaunch !== previous.browserLaunch) applyLauncher();
   if (state.settings.autoUpdate !== previous.autoUpdate) state.updates.automatic(state.settings.autoUpdate);
-  if (state.settings.port !== previous.port && !quitting) { await state.server.stop(); await startServer(); }
+  if ((state.settings.port !== previous.port || state.settings.networkSharing !== previous.networkSharing) && !quitting) { await state.server.stop(); await startServer(); }
   update(); return state.settings;
 }
 const extensionFolder = () => app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(__dirname, '../extension');
-function status() {
+async function status() {
   let capabilities = { backend: 'Unavailable', error: backendError }, inputs = [], outputs = [];
   if (backend) {
     try {
@@ -141,7 +142,9 @@ function status() {
     }
     catch (error) { capabilities = { backend: 'Unavailable', error: error.message }; }
   }
-  return { capabilities, inputs, outputs, mock, server: state.server.status(), settings: state.settings, updates: state.updates.status(), instrument: state.instrument?.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
+  const server = state.server.status();
+  const connections = server.listening ? await connectionCards(server.port, server.networkSharing) : [];
+  return { capabilities, inputs, outputs, mock, server, connections, settings: state.settings, updates: state.updates.status(), instrument: state.instrument?.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
 }
 function handle(channel, action) {
   ipcMain.handle(channel, (event, value) => {
@@ -172,6 +175,11 @@ async function start() {
   handle('settings', changeSettings);
   handle('extension-folder', async () => { const problem = await shell.openPath(extensionFolder()); if (problem) throw new Error(problem); });
   handle('copy-extensions-address', () => clipboard.writeText('chrome://extensions'));
+  handle('copy-connection-address', async address => {
+    const cards = await connectionCards(state.server.port, state.server.networkSharing);
+    if (!cards.some(card => card.web === address || card.websocket === address)) throw new Error('Unknown bridge address');
+    clipboard.writeText(address);
+  });
   handle('update', () => state.updates.act());
   handle('instrument-start', () => state.instrument.start());
   handle('instrument-stop', () => state.instrument.stop());

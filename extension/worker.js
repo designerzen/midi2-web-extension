@@ -19,6 +19,8 @@ async function launch(requested) {
 async function ensure(requested = false) {
   try { return await open(); }
   catch (error) {
+    const { host = '127.0.0.1' } = await chrome.storage.local.get('host');
+    if (!['127.0.0.1', 'localhost'].includes(host)) throw error;
     if (error.name !== 'NetworkError' || !await launch(requested)) throw error;
     for (let attempt = 0; ; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 250));
@@ -34,9 +36,9 @@ function open() {
   link = current; Object.assign(status, { state: 'connecting', code: null, error: null });
   current.promise = new Promise((resolve, reject) => {
     current.reject = reject;
-    chrome.storage.local.get(['token', 'port']).then(({ token, port = DEFAULT_PORT }) => {
+    chrome.storage.local.get(['token', 'port', 'host']).then(({ token, port = DEFAULT_PORT, host = '127.0.0.1' }) => {
       if (current.closed) return;
-      const socket = current.socket = new WebSocket(`ws://127.0.0.1:${port}`);
+      const socket = current.socket = new WebSocket(`ws://${host}:${port}`);
       current.timer = setTimeout(() => close(current, fail('NetworkError', 'The MIDI 2 Bridge desktop app did not respond')), 5000);
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: 'hello', protocol: PROTOCOL, token }));
@@ -104,14 +106,22 @@ async function receive(message) {
   if (message.error) pending.reject(new Error(message.error.message)); else pending.resolve(message.result);
 }
 async function call(message) {
+  return (await dispatch(message)).response;
+}
+// Resolve after writing, so ordered commands can be pipelined without waiting
+// for every acknowledgement to make a network round trip.
+async function dispatch(message) {
   await open();
-  return new Promise((resolve, reject) => {
+  if (requests.size >= 4096 || link.socket.bufferedAmount > 256 * 1024) throw fail('NetworkError', 'MIDI bridge send queue is full');
+  const response = new Promise((resolve, reject) => {
     const id = ++nextId;
     const timer = setTimeout(() => { requests.delete(id); reject(fail('NetworkError', 'Native MIDI request timed out')); }, 10000);
     requests.set(id, { resolve, reject, timer });
     try { link.socket.send(JSON.stringify({ ...message, id })); }
     catch { clearTimeout(timer); requests.delete(id); reject(fail('NetworkError', 'The desktop app connection was lost')); }
   });
+  response.catch(() => {});
+  return { response };
 }
 // Release native resources without opening a new connection just to do so.
 function release(client) { routes.delete(client); if (status.state === 'ready') call({ op: 'disconnect', client }).catch(() => {}); }
@@ -136,6 +146,12 @@ chrome.runtime.onConnect.addListener(port => {
   port.onMessage.addListener(message => {
     if (disposed || ++queued > 512) { port.midi2Close(); return; }
     chain = chain.then(async () => {
+      let detached = false, createdClient = null;
+      const report = error => {
+        if (createdClient && clients.get(message.access) === createdClient) { release(createdClient); clients.delete(message.access); }
+        const name = ['NetworkError', 'NotAllowedError'].includes(error.name) ? error.name : 'NotAllowedError';
+        if (!disposed) port.postMessage({ id: message?.id, access: message?.access, error: { name, message: error.message } });
+      };
       try {
         if (disposed) return;
         if (!message || !Number.isSafeInteger(message.id) || !['connect', 'open', 'close', 'send', 'clear', 'clock', 'ports', 'disconnect'].includes(message.op)) throw new Error('Invalid bridge request');
@@ -147,23 +163,32 @@ chrome.runtime.onConnect.addListener(port => {
           if (typeof message.access !== 'string' || clients.size >= 16) throw new Error('Invalid or excessive MIDI access requests');
           if (client) throw new Error('Access already connected');
           client = crypto.randomUUID(); clients.set(message.access, client); routes.set(client, port);
+          createdClient = client;
         }
         if (!client) throw fail('NetworkError', 'MIDI access is not connected');
         if (message.port && !allows(grant, message.port)) throw new Error('Device access denied');
         if (message.op === 'send' && JSON.stringify(message.words).length > 100) throw new Error('UMP message too large');
-        const result = await call({ op: message.op, client, origin, sysex: grant.sysex === true && message.sysex === true,
+        const { response } = await dispatch({ op: message.op, client, origin, sysex: grant.sysex === true && message.sysex === true,
           port: message.port, words: message.words, at: message.at });
-        if (disposed) { release(client); return; }
-        if (message.op === 'disconnect') { clients.delete(message.access); routes.delete(client); }
-        const filtered = message.op === 'connect' || message.op === 'ports' ? { ...result,
-          inputs: result.inputs.filter(p => allows(grant, p.id)), outputs: result.outputs.filter(p => allows(grant, p.id)) } : result;
-        if (message.op === 'connect') filtered.sysexEnabled = grant.sysex === true && message.sysex === true;
-        port.postMessage({ id: message.id, access: message.access, client, result: filtered });
+        const respond = async () => {
+          const result = await response;
+          if (disposed) { if (message.op === 'connect') release(client); return; }
+          if (message.op === 'disconnect') { clients.delete(message.access); routes.delete(client); }
+          const filtered = message.op === 'connect' || message.op === 'ports' ? { ...result,
+            inputs: result.inputs.filter(p => allows(grant, p.id)), outputs: result.outputs.filter(p => allows(grant, p.id)) } : result;
+          if (message.op === 'connect') {
+            filtered.sysexEnabled = grant.sysex === true && message.sysex === true;
+            filtered.receiveBufferMs = grant.receiveBufferMs ?? 0;
+          }
+          port.postMessage({ id: message.id, access: message.access, client, result: filtered });
+        };
+        if (message.op === 'send') {
+          detached = true;
+          respond().catch(report).finally(() => { queued--; });
+        } else await respond(); // Connection and device lifecycle operations remain barriers.
       } catch (error) {
-        if (message?.op === 'connect' && clients.has(message.access)) { release(clients.get(message.access)); clients.delete(message.access); }
-        const name = ['NetworkError', 'NotAllowedError'].includes(error.name) ? error.name : 'NotAllowedError';
-        if (!disposed) port.postMessage({ id: message?.id, access: message?.access, error: { name, message: error.message } });
-      } finally { queued--; }
+        report(error);
+      } finally { if (!detached) queued--; }
     }).catch(() => {});
   });
 });
@@ -187,8 +212,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       const url = new URL(message.origin);
       if (!(url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))) throw new Error('Use HTTPS or localhost');
       const { grants = {} } = await chrome.storage.local.get('grants');
+      const receiveBufferMs = message.receiveBufferMs ?? 0;
+      if (!Number.isFinite(receiveBufferMs) || receiveBufferMs < 0 || receiveBufferMs > 100) throw new Error('Input timing buffer must be between 0 and 100 ms');
       if (message.devices !== '*' && (!Array.isArray(message.devices) || message.devices.length > 1024 || message.devices.some(id => typeof id !== 'string' || id.length > 1024))) throw new Error('Invalid device selection');
-      grants[url.origin] = { sysex: message.sysex === true, devices: message.devices };
+      grants[url.origin] = { sysex: message.sysex === true, devices: message.devices, receiveBufferMs };
       await register(url.origin);
       await chrome.storage.local.set({ grants });
       closePages(url.origin);
@@ -210,11 +237,30 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.ui === 'link') { ensure(message.start === true).catch(() => {}); return true; }
     if (message.ui === 'port') {
       if (!Number.isInteger(message.port) || message.port < 1024 || message.port > 65535) throw new Error('Choose a port from 1024 to 65535');
-      await chrome.storage.local.set({ port: message.port }); reset(); return true;
+      const { port = DEFAULT_PORT } = await chrome.storage.local.get('port');
+      if (port !== message.port) { reset(); await chrome.storage.local.set({ port: message.port, token: null }); }
+      return true;
+    }
+    if (message.ui === 'connection') {
+      let url;
+      try { url = new URL(message.address); } catch { throw new Error('Paste a bridge address such as ws://192.168.1.20:38620'); }
+      const port = Number(url.port || (url.protocol === 'http:' ? 80 : 0));
+      // Match the literal IPv4 addresses advertised by the desktop app. No DNS rebinding.
+      const ipv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(url.hostname) && url.hostname.split('.').every(part => Number(part) <= 255);
+      if (!['ws:', 'http:'].includes(url.protocol) || (!ipv4 && url.hostname !== 'localhost') || url.username || url.password || url.hash || !['', '/'].includes(url.pathname) || (url.search && url.search !== '?midi2bridge=1') || !Number.isInteger(port) || port < 1024 || port > 65535) {
+        throw new Error('Use the IPv4 bridge or setup address shown in the desktop app, including its port (1024–65535)');
+      }
+      const { host = '127.0.0.1', port: previousPort = DEFAULT_PORT } = await chrome.storage.local.get(['host', 'port']);
+      if (host !== url.hostname || previousPort !== port) {
+        reset();
+        await chrome.storage.local.set({ host: url.hostname, port, token: null });
+        await chrome.storage.session.remove('quit');
+      }
+      return true;
     }
     if (message.ui === 'status') {
-      const { grants = {}, port = DEFAULT_PORT, token } = await chrome.storage.local.get(['grants', 'port', 'token']);
-      return { ...status, port, paired: !!token, grants };
+      const { grants = {}, port = DEFAULT_PORT, host = '127.0.0.1', token } = await chrome.storage.local.get(['grants', 'port', 'host', 'token']);
+      return { ...status, port, host, address: `ws://${host}:${port}`, paired: !!token, grants };
     }
     throw new Error('Unknown action');
   })().then(result => reply({ result }), error => reply({ error: error.message }));

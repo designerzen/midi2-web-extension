@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
-const MAX_TOKENS = 8; // One per browser profile sharing the same extension ID.
+const MAX_TOKENS = 128; // One per browser profile, including network receivers.
 const hash = token => createHash('sha256').update(token).digest();
 class PairingStore {
   constructor(file) {

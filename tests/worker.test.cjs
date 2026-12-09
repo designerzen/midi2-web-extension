@@ -1,43 +1,67 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const fs = require('node:fs');
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-const WebSocket = require('ws');
 const { BridgeServer } = require('../host/server.cjs');
 const { createBackend } = require('../host/backend.cjs');
-const { ORIGIN } = require('./helpers.cjs');
 const { QUIT_CODE } = require('../shared/protocol.cjs');
-function event() { const listeners = []; return { addListener: fn => listeners.push(fn), emit: (...args) => listeners.forEach(fn => fn(...args)) }; }
+const { setup } = require('./worker-fixture.cjs');
 const until = async check => { const end = Date.now() + 3000; while (!(await check())) { assert.ok(Date.now() < end, 'timed out'); await new Promise(r => setTimeout(r, 10)); } };
-// Runs the real service worker against the real desktop server over a real socket.
-async function setup(t, grants = {}, { approve = true, launcher } = {}) {
-  const server = new BridgeServer({ backend: createBackend({ mock: true }), port: 0 });
-  const port = await server.start();
-  if (approve) server.on('pairing', request => server.approve(request.id));
-  const stored = { grants, port }, sockets = [];
-  class BrowserSocket extends WebSocket { constructor(url) { super(url, { origin: ORIGIN }); this.on('error', () => {}); sockets.push(this); } }
-  const session = {}, launches = [];
-  const sendNativeMessage = async name => { launches.push(name); if (!launcher) throw new Error('Specified native messaging host not found.'); return launcher(); };
-  const chrome = { runtime: { sendNativeMessage, onConnect: event(), onMessage: event(), getURL: file => ORIGIN + '/' + file },
-    storage: { local: { get: async () => structuredClone(stored), set: async value => { Object.assign(stored, value); } },
-      session: { get: async () => ({ ...session }), set: async value => { Object.assign(session, value); }, remove: async key => { delete session[key]; } } },
-    scripting: { getRegisteredContentScripts: async () => [], unregisterContentScripts: async () => {}, registerContentScripts: async () => {} } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../extension/worker.js'), 'utf8'), { chrome, URL, TextEncoder, WebSocket: BrowserSocket, crypto: { randomUUID }, setTimeout, clearTimeout, setInterval, clearInterval, console });
-  t.after(async () => { for (const socket of sockets) socket.terminate(); await server.stop(); });
-  function page(origin = 'https://example.com') {
-    const replies = [], waiters = new Map(); let id = 0;
-    const channel = { name: 'midi2-page', sender: { url: origin + '/music', tab: { id: 1 }, frameId: 0 }, onMessage: event(), onDisconnect: event(),
-      postMessage(message) { replies.push(message); waiters.get(message.id)?.(message); waiters.delete(message.id); },
-      disconnect() { channel.disconnected = true; } };
-    chrome.runtime.onConnect.emit(channel);
-    return { port: channel, replies, request: (data, access = 'access') => new Promise(resolve => { const requestId = ++id; waiters.set(requestId, resolve); channel.onMessage.emit({ id: requestId, access, ...data }); }) };
-  }
-  const ui = data => new Promise(resolve => chrome.runtime.onMessage.emit(data, { url: chrome.runtime.getURL('popup.html') }, resolve));
-  return { server, port, session: server.session, chrome, page, ui, stored, sockets, launches, flags: session };
-}
 const everything = { 'https://example.com': { devices: '*', sysex: false } };
+
+test('site timing buffer reaches the page access and invalid buffers are rejected', async t => {
+  const context = await setup(t, { 'https://example.com': { devices: '*', sysex: false, receiveBufferMs: 12 } }); await paired(context);
+  assert.equal((await context.page().request({ op: 'connect' })).result.receiveBufferMs, 12);
+  const rejected = await context.ui({ ui: 'enable', origin: 'https://example.com', devices: '*', receiveBufferMs: 101 });
+  assert.match(rejected.error, /between 0 and 100/);
+});
+
+test('MIDI sends pipeline in order while replies are delayed; clear remains ordered and does not wait for send replies', async t => {
+  const context = await setup(t, everything); await paired(context);
+  const page = context.page(); const connected = await page.request({ op: 'connect' });
+  const port = connected.result.outputs[0].id; await page.request({ op: 'open', port });
+  const held = [], observed = [], request = context.server.request.bind(context.server), write = context.server.write.bind(context.server);
+  let sending = false;
+  context.server.request = (connection, message) => {
+    sending = message.op === 'send';
+    if (sending) observed.push(message.words[1]);
+    try { request(connection, message); } finally { sending = false; }
+  };
+  context.server.write = (connection, message) => {
+    if (sending && message.id) held.push(() => write(connection, message)); else write(connection, message);
+  };
+  const replies = Array.from({ length: 16 }, (_, value) => page.request({ op: 'send', port, words: [0x40b04a00, value] }));
+  await until(() => held.length === 16);
+  assert.deepEqual(observed, Array.from({ length: 16 }, (_, i) => i));
+  assert.equal((await page.request({ op: 'clear', port })).result, true);
+  held.forEach(reply => reply());
+  assert.ok((await Promise.all(replies)).every(reply => reply.result === true));
+  await page.request({ op: 'disconnect' }); assert.equal(context.session.clients.size, 0);
+});
+
+test('duplicate access request cannot release an existing client', async t => {
+  const context = await setup(t, everything); await paired(context);
+  const page = context.page(); await page.request({ op: 'connect' });
+  assert.match((await page.request({ op: 'connect' })).error.message, /already connected/);
+  assert.equal(context.session.clients.size, 1);
+  assert.ok((await page.request({ op: 'ports' })).result.inputs.length);
+});
+test('receiver can select a setup URL and changing bridge clears its old credential', async t => {
+  const context = await setup(t); await paired(context);
+  assert.ok(context.stored.token);
+  assert.equal((await context.ui({ ui: 'connection', address: `http://localhost:${context.port}/?midi2bridge=1` })).result, true);
+  assert.equal(context.stored.token, null);
+  const state = (await context.ui({ ui: 'status' })).result;
+  assert.equal(state.host, 'localhost'); assert.equal(state.address, `ws://localhost:${context.port}`);
+  for (const address of ['https://evil.example', 'ws://evil.example:38620', 'ws://192.168.1.4:80', 'ws://user:pass@192.168.1.4:38620', 'ws://192.168.1.4:38620/other']) {
+    assert.ok((await context.ui({ ui: 'connection', address })).error, address);
+  }
+});
+test('unreachable remote bridge never launches the local desktop app', async t => {
+  const context = await setup(t);
+  await context.ui({ ui: 'connection', address: `ws://127.0.0.2:${context.port}` });
+  await context.ui({ ui: 'link', start: true });
+  await until(async () => (await context.ui({ ui: 'status' })).result.state === 'disconnected');
+  assert.equal(context.launches.length, 0);
+});
 test('worker rejects sites without an extension-owned origin grant and never connects for them', async t => {
   const { session, page, sockets } = await setup(t); const denied = await page().request({ op: 'connect', origin: 'https://trusted.example' });
   assert.match(denied.error.message, /Enable MIDI/); assert.equal(denied.error.name, 'NotAllowedError');

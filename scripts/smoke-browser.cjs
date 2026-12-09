@@ -40,13 +40,14 @@ async function checkLaunch({ temporary, ui, popup, port }) {
 const { createBackend } = require('../host/backend.cjs');
 const { BridgeServer } = require('../host/server.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
+const { addresses } = require('../host/network.cjs');
 const root = path.join(__dirname, '..');
 async function main() {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'midi2-browser-'));
   const store = new PairingStore(path.join(temporary, 'pairings.json'));
   let context, web, other, server;
-  async function startBridge(port) {
-    server = new BridgeServer({ backend: createBackend({ mock: true }), store, port });
+  async function startBridge(port, networkSharing = false) {
+    server = new BridgeServer({ backend: createBackend({ mock: true }), store, port, networkSharing });
     server.on('pairing', request => server.approve(request.id));
     return server.start();
   }
@@ -82,7 +83,9 @@ async function main() {
     assert.equal(enabled.result, true, JSON.stringify(enabled));
     const sibling = await context.newPage(); await sibling.goto(`http://127.0.0.1:${other.address().port}`);
     assert.equal(await sibling.evaluate(() => typeof navigator.requestMIDI2Access), 'undefined', 'another port must not be patched');
-    const page = await context.newPage(); await page.goto(origin);
+    const page = await context.newPage();
+    page.on('pageerror', error => console.error('Website error:', error.message));
+    await page.goto(origin);
     const result = await page.evaluate(async () => {
       const once = (register, label) => new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(label + ' timeout')), 5000);
@@ -125,9 +128,37 @@ async function main() {
     await ui({ ui: 'disable', origin });
     await new Promise(resolve => setTimeout(resolve, 500));
     assert.equal(server.status().sessions, 0, 'revoking the site must release its sessions');
+    // Exercise the real receiver address field against the host's LAN interface.
+    const [address] = addresses();
+    if (address) {
+      await server.stop(); await startBridge(port, true);
+      await popup.goto(`chrome-extension://${id}/popup.html`);
+      await popup.locator('.disclosure-card > summary').click();
+      await popup.locator('#address').fill(`http://${address}:${port}/?midi2bridge=1`);
+      await popup.locator('#save-connection').click();
+      await popup.waitForFunction(async () => (await chrome.runtime.sendMessage({ ui: 'status' })).result.state === 'ready', null, { timeout: 10000 });
+      assert.equal((await ui({ ui: 'status' })).result.host, address);
+      await ui({ ui: 'enable', origin, devices: '*', sysex: false });
+      await page.reload();
+      const words = await page.evaluate(async () => {
+        const access = await navigator.requestMIDI2Access();
+        const input = [...access.inputs.values()][0], output = [...access.outputs.values()][0];
+        const received = new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('No LAN MIDI received')), 5000);
+          input.onumpmessage = event => { clearTimeout(timer); resolve(Array.from(event.data)); };
+        });
+        await input.open(); await output.sendUMP([0x40903c00, 0xabcd0000]);
+        const words = await received; await access.close(); return words;
+      });
+      assert.deepEqual(words, [0x40903c00, 0xabcd0000]);
+      await ui({ ui: 'disable', origin });
+      await ui({ ui: 'connection', address: `ws://127.0.0.1:${port}` });
+      await ui({ ui: 'link' });
+      await popup.waitForFunction(async () => (await chrome.runtime.sendMessage({ ui: 'status' })).result.state === 'ready', null, { timeout: 10000 });
+    }
     await server.stop();
     console.log('Browser-started desktop app:', await checkLaunch({ temporary, ui, popup, port }));
-    console.log('Chromium acceptance passed: pairing, WebSocket service worker, page worlds, UMP loopback, Web MIDI reduction, userland library, desktop restart recovery, site revocation.');
+    console.log('Chromium acceptance passed: pairing, WebSocket service worker, page worlds, UMP loopback, Web MIDI reduction, userland library, desktop restart recovery, site revocation, LAN address selection and MIDI loopback.');
   } finally {
     await context?.close();
     await server?.stop();

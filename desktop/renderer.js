@@ -1,6 +1,6 @@
 'use strict';
 const find = id => document.querySelector('#' + id);
-const toggles = ['minimizeToTray', 'startInTray', 'launchAtLogin', 'browserLaunch', 'autoUpdate'];
+const toggles = ['minimizeToTray', 'startInTray', 'launchAtLogin', 'browserLaunch', 'autoUpdate', 'networkSharing'];
 const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const labelize = value => value.split('-').map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join(' ');
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
@@ -154,7 +154,8 @@ function headline(server, capabilities) {
 
 async function refresh() {
   try {
-    const { capabilities, inputs, outputs, mock, server, settings, updates, instrument, packaged, extensionFolder, launcherError } = await window.bridge.status();
+    const { capabilities, inputs, outputs, mock, server, connections, settings, updates, instrument, packaged, extensionFolder, launcherError } = await window.bridge.status();
+    renderConnections(connections, server);
     const [tone, text] = headline(server, capabilities);
     find('dot').className = `dot ${tone}`.trim();
     find('server').textContent = text;
@@ -172,7 +173,7 @@ async function refresh() {
     // Rebuild only on change so refreshes do not steal focus from a button being used.
     list('pending', server.pending, request => row(
       request.code,
-      [],
+      request.peer ? [tag(request.peer)] : [],
       ['Allow', () => window.bridge.approve(request.id), 'primary', 'check'],
       ['Deny', () => window.bridge.deny(request.id), '', 'x']
     ));
@@ -189,7 +190,7 @@ async function refresh() {
 
     list('paired', server.paired, item => row(
       server.paired.length > 1 ? `Extension ${item.origin.slice(-6)}` : 'Browser extension',
-      [tag(item.connections ? 'Connected' : 'Not connected', item.connections ? 'pill live' : 'pill')],
+      [tag(item.connections ? count(item.connections, 'connection') : 'Not connected', item.connections ? 'pill live' : 'pill')],
       ['Remove', () => window.bridge.revoke(item.origin), '', 'trash']
     ), 'No browsers paired yet');
 
@@ -225,6 +226,44 @@ function describe({ state, next, percent, error }) {
   if (state === 'available') return `${next} is available`;
   if (state === 'error') return `Update failed: ${error}`;
   return '';
+}
+
+let selectedNetwork;
+function renderConnections(cards, server) {
+  find('connection-hint').textContent = !server.listening ? 'Start the bridge to show connection addresses.'
+    : !server.networkSharing ? 'Local access only. Enable sharing above to show network addresses and QR codes for other computers.'
+    : !cards.length ? 'No network address found. Connect this computer to Wi-Fi or Ethernet.'
+    : `${count(server.connected, 'browser')} connected · Scan a QR code or open a setup address on another computer. If unreachable, allow port ${server.port} through the host firewall on your trusted network.`;
+  const key = JSON.stringify(cards);
+  if (rendered.get('connections') === key) return;
+  rendered.set('connections', key);
+  if (!cards.some(card => card.host === selectedNetwork)) selectedNetwork = cards[0]?.host;
+  const sections = cards.map(card => {
+    const section = document.createElement('div'); section.className = 'connection-card';
+    section.hidden = card.host !== selectedNetwork;
+    const image = document.createElement('img'); image.src = card.qr; image.width = image.height = 160;
+    image.alt = `QR code: open setup at ${card.web}`;
+    const title = document.createElement('strong'); title.textContent = card.host === '127.0.0.1' ? 'This computer' : card.host;
+    const web = document.createElement('code'); web.textContent = card.web;
+    const ws = document.createElement('code'); ws.textContent = card.websocket;
+    const buttons = [['Copy setup address', card.web], ['Copy bridge address', card.websocket]].map(([label, address]) => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'compact'; button.textContent = label;
+      button.onclick = () => attempt(async () => { await window.bridge.copyConnectionAddress(address); button.textContent = 'Copied'; });
+      return button;
+    });
+    section.append(image, title, web, ws, ...buttons); return section;
+  });
+  const controls = [];
+  if (cards.length > 1) {
+    const label = document.createElement('label'); label.className = 'field';
+    label.append('Network address');
+    const select = document.createElement('select');
+    select.append(...cards.map(card => new Option(card.host, card.host)));
+    select.value = selectedNetwork;
+    select.onchange = () => { selectedNetwork = select.value; sections.forEach((section, index) => { section.hidden = cards[index].host !== selectedNetwork; }); };
+    label.append(select); controls.push(label);
+  }
+  find('connections').replaceChildren(...controls, ...sections);
 }
 
 const rendered = new Map();

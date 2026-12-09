@@ -47,9 +47,10 @@ class Session {
         owners.device = { ...device };
         if (device.type === 'input') this.backend.openUmpInput(device.nativeIndex, (_index, words, nativeTimestamp) => {
           try { validateUMP(words); } catch { return; }
+          const hostTime = this.clock(); // One capture time shared by every receiver.
           for (const owner of this.owners.get(device.id) || []) {
             if (isSysEx(words) && !this.clients.get(owner)?.sysex) continue;
-            this.emit({ event: 'ump', client: owner, port: device.id, words, hostTime: this.clock(), nativeTimestamp: String(nativeTimestamp || 0) });
+            this.emit({ event: 'ump', client: owner, port: device.id, words, hostTime, nativeTimestamp: String(nativeTimestamp || 0) });
           }
         });
         else this.backend.openUmpOutput(device.nativeIndex);

@@ -91,3 +91,34 @@ test('pairing file stores hashes only and survives a restart', t => {
   assert.equal(reloaded.verify(ORIGIN, token), true); assert.equal(reloaded.verify(ORIGIN, 'guess'), false);
   reloaded.revoke(ORIGIN); assert.equal(new PairingStore(file).verify(ORIGIN, token), false);
 });
+
+test('experimental WebRTC is opt-in, requires pairing, and retains MIDI authorization and cleanup', async t => {
+  let callbacks, closed = 0, created = 0;
+  const sent = [];
+  const rtcFactory = async options => {
+    created++; callbacks = options;
+    return { answer: 'test-answer', ready: true, bufferedAmount: 0, send: data => sent.push(JSON.parse(data)), close: async () => { closed++; } };
+  };
+  const { server, port } = await serve(t, { rtcFactory });
+  const unpaired = await connect(port); await unpaired.next(m => m.type === 'pairing');
+  unpaired.send({ type: 'rtc-offer', sdp: 'test-offer' }); assert.equal(await unpaired.done, 1008); assert.equal(created, 0);
+  const { client } = await paired(server, port);
+  client.send({ type: 'rtc-offer', sdp: 'test-offer' });
+  assert.equal((await client.next(m => m.type === 'rtc-answer')).sdp, 'test-answer');
+  client.send({ type: 'rtc-activate' }); await client.next(m => m.type === 'rtc-active');
+  callbacks.onMessage(JSON.stringify({ id: 1, op: 'connect', client: 'rtc', origin: 'https://example.com', sysex: false }));
+  const output = sent.at(-1).result.outputs[0].id;
+  callbacks.onMessage(JSON.stringify({ id: 2, op: 'open', client: 'rtc', port: output }));
+  callbacks.onMessage(JSON.stringify({ id: 3, op: 'send', client: 'rtc', port: output, words: [0x5005017d, 0, 0, 0] }));
+  assert.match(sent.at(-1).error.message, /denied/);
+  callbacks.onClose(); assert.equal(await client.done, 1011);
+  await until(() => server.session.clients.size === 0 && closed > 0);
+});
+
+test('normal desktop transport refuses WebRTC negotiation and stays usable over WebSocket', async t => {
+  const { server, port } = await serve(t); const { client } = await paired(server, port);
+  client.send({ type: 'rtc-offer', sdp: 'test-offer' });
+  assert.match((await client.next(m => m.type === 'rtc-error')).message, /transport lab/);
+  assert.ok((await client.request({ op: 'connect', client: 'websocket', origin: 'https://example.com' })).result);
+  client.close();
+});

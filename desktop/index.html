@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
   <title>MIDI 2 Bridge</title>
   <link rel="stylesheet" href="../shared/design-system/tokens.css">
   <link rel="stylesheet" href="../shared/design-system/components.css">
@@ -67,6 +67,17 @@
 
     <!-- Tab 1: Bridge (Devices & Browsers) -->
     <div id="panel-bridge" class="tabpanel" role="tabpanel" aria-labelledby="tab-bridge">
+      <section class="card" aria-labelledby="share-title">
+        <div class="card-header"><h2 id="share-title" class="card-title">Connect your computers</h2></div>
+        <p>One bridge, many receivers. Share MIDI inputs with browsers on other computers.</p>
+        <label class="toggle-row">
+          <span class="toggle-text"><span class="toggle-title">Share MIDI on this network</span><span class="toggle-hint">Use a trusted network. MIDI and pairing traffic are unencrypted.</span></span>
+          <input type="checkbox" role="switch" id="networkSharing">
+        </label>
+        <p id="connection-hint" class="muted"></p>
+        <div id="connections" class="connection-cards"></div>
+        <p class="muted">On each receiver: install the extension, save the bridge address, then approve its pairing code here. Enable MIDI on your HTTPS music website and select the bridge input. All subscribers receive the same MIDI input; audio is generated on each receiver.</p>
+      </section>
       <section class="card" aria-labelledby="devices-title">
         <div class="card-header">
           <h2 id="devices-title" class="card-title">MIDI Devices</h2>

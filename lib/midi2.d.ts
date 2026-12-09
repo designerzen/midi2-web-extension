@@ -25,7 +25,7 @@ export interface PacketBuilders {
   sysex(bytes: Iterable<number>, options?: SysexOptions): Packet[];
 }
 export const packets: Readonly<PacketBuilders>;
-export interface UMPMessageEvent extends Event { readonly data: Uint32Array; readonly receivedTime: number }
+export interface UMPMessageEvent extends Event { readonly data: Uint32Array; readonly receivedTime: number; readonly playbackTime?: number }
 export interface BridgePort extends EventTarget {
   readonly id: string;
   readonly name: string;
@@ -45,10 +45,11 @@ export interface BridgeAccess extends EventTarget {
   readonly outputs: Map<string, BridgePort>;
   readonly capabilities: Readonly<Record<string, unknown>>;
   readonly sysexEnabled: boolean;
+  readonly timing?: { receivedMessages: number; lateMessages: number; maxLatenessMs: number; receiveBufferMs: number; roundTripMs: number; clockOffsetMs: number };
   close(): Promise<void>;
 }
-export interface MIDI2Navigator { requestMIDI2Access(options?: { sysex?: boolean }): Promise<BridgeAccess> }
-export interface ParseContext { input?: BridgePort; receivedTime?: number }
+export interface MIDI2Navigator { requestMIDI2Access(options?: { sysex?: boolean; receiveBufferMs?: number }): Promise<BridgeAccess> }
+export interface ParseContext { input?: BridgePort; receivedTime?: number; playbackTime?: number }
 export interface ParsedBase extends ParseContext {
   type: string;
   words: number[];
@@ -114,7 +115,7 @@ export interface MIDI2Output {
   sysex(bytes: Iterable<number>, options?: SysexOptions): Promise<void>;
 }
 export interface ClientEvents {
-  ump: { type: 'ump'; words: number[]; data: Uint32Array; input: BridgePort; receivedTime: number };
+  ump: { type: 'ump'; words: number[]; data: Uint32Array; input: BridgePort; receivedTime: number; playbackTime?: number };
   message: ParsedMessage;
   noteon: NoteMessage; noteoff: NoteMessage;
   polypressure: ValueMessage; controlchange: ValueMessage; programchange: ProgramMessage;
@@ -128,6 +129,7 @@ export interface ClientEvents {
 }
 export interface MIDI2Client {
   readonly connected: boolean; readonly closed: boolean;
+  readonly timing: BridgeAccess['timing'];
   readonly inputs: BridgePort[]; readonly outputs: MIDI2Output[];
   readonly capabilities: BridgeAccess['capabilities'] | undefined; readonly sysexEnabled: boolean;
   input(idOrName: string): BridgePort | undefined;
@@ -138,6 +140,8 @@ export interface MIDI2Client {
 }
 export interface ConnectOptions {
   sysex?: boolean;
+  /** Optional input jitter buffer, 0–100 ms; default 0. Adds latency. */
+  receiveBufferMs?: number;
   reconnect?: boolean;
   autoOpenInputs?: boolean;
   navigator?: MIDI2Navigator;

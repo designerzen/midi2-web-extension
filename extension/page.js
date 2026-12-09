@@ -72,10 +72,14 @@
       const at = timestamp ? timestamp + this.access.offset : undefined;
       // A multi-packet message (SysEx) must finish before anything queued after it starts.
       const action = Promise.all([this.open(), this.tail]).then(async () => {
+        const acknowledgements = [];
         for (const words of packets) {
           if (generation !== (this.generation || 0)) break;
-          await rpc(this.access.id, 'send', { port: this.id, words, at });
+          acknowledgements.push(rpc(this.access.id, 'send', { port: this.id, words, at }));
+          // Bound large SysEx transfers without paying one round trip per packet.
+          if (acknowledgements.length === 64) { await Promise.all(acknowledgements); acknowledgements.length = 0; }
         }
+        await Promise.all(acknowledgements);
       });
       if (packets.length > 1) {
         const tail = this.tail = action.catch(() => {}).then(() => { if (this.tail === tail) this.tail = null; });
@@ -84,10 +88,9 @@
       return action;
     }
     clear() { this.generation = (this.generation || 0) + 1; rpc(this.access.id, 'clear', { port: this.id }).catch(error => fire(this.access, 'error', { error })); }
-    receive(message) {
+    receive(message, playbackTime, timestamp) {
       if (this.connection !== 'open') return;
-      const timestamp = message.hostTime - this.access.offset;
-      fire(this, 'umpmessage', { data: new Uint32Array(message.words), receivedTime: timestamp, nativeTimestamp: message.nativeTimestamp });
+      fire(this, 'umpmessage', { data: new Uint32Array(message.words), receivedTime: timestamp, playbackTime, nativeTimestamp: message.nativeTimestamp });
       if (this.access.raw) return;
       const bytes = this.decode(message.words);
       if (bytes) {
@@ -100,11 +103,54 @@
   class BridgeAccess extends EventTarget {
     constructor(id, raw) {
       super(); this.id = id; this.raw = raw; this.inputs = new Map(); this.outputs = new Map(); this.known = new Map();
+      this.inputTimers = new Set(); this.nextInputTime = 0; this.closed = false;
+      this.metrics = { receivedMessages: 0, lateMessages: 0, maxLatenessMs: 0 };
       this.onstatechange = null; this.addEventListener('statechange', e => this.onstatechange?.(e));
+    }
+    get timing() { return { ...this.metrics, receiveBufferMs: this.receiveBufferMs, roundTripMs: this.roundTripMs, clockOffsetMs: this.offset }; }
+    incoming(port, message) {
+      if (port.connection !== 'open') return;
+      const captureTime = message.hostTime - this.offset;
+      const target = captureTime + this.receiveBufferMs;
+      const due = Math.max(target, this.nextInputTime);
+      this.nextInputTime = due;
+      const lateness = Math.max(0, performance.now() - target);
+      this.metrics.receivedMessages++;
+      if (lateness > 1) this.metrics.lateMessages++;
+      this.metrics.maxLatenessMs = Math.max(this.metrics.maxLatenessMs, lateness);
+      if (!this.receiveBufferMs || due <= performance.now()) { port.receive(message, due, captureTime); return; }
+      if (this.inputTimers.size >= 4096) {
+        this.close().catch(() => {});
+        fire(this, 'error', { error: new DOMException('MIDI receive buffer is full', 'NetworkError') }); return;
+      }
+      const generation = port.generation || 0;
+      const timer = setTimeout(() => {
+        this.inputTimers.delete(timer);
+        if (generation === (port.generation || 0)) port.receive(message, due, captureTime);
+      }, due - performance.now());
+      this.inputTimers.add(timer);
+    }
+    async calibrate() {
+      let bestRoundTrip = Infinity, offset = this.offset;
+      for (let sample = 0; sample < 3; sample++) {
+        if (this.closed) return;
+        const sent = performance.now(), clock = await rpc(this.id, 'clock'), received = performance.now();
+        if (received - sent < bestRoundTrip) { bestRoundTrip = received - sent; offset = clock.result - (sent + received) / 2; }
+      }
+      if (!this.closed) { this.roundTripMs = bestRoundTrip; this.offset = offset; }
+    }
+    refreshClock() {
+      this.clockTimer = setTimeout(async () => {
+        if (this.closed) return;
+        try { await this.calibrate(); }
+        catch (error) { if (!this.closed) fire(this, 'error', { error }); }
+        if (!this.closed) this.refreshClock();
+      }, 10000);
     }
     update(snapshot) {
       const ids = new Set([...snapshot.inputs, ...snapshot.outputs].map(p => p.id));
       for (const [id, port] of this.known) if (!ids.has(id) && port.state !== 'disconnected') {
+        port.generation = (port.generation || 0) + 1;
         port.state = 'disconnected'; port.connection = port.connection === 'open' ? 'pending' : 'closed';
         this[port.type === 'input' ? 'inputs' : 'outputs'].delete(id); port.changed();
       }
@@ -119,8 +165,14 @@
         }
       }
     }
-    async close() { await rpc(this.id, 'disconnect'); accesses.delete(this.id); this.offline(); }
-    offline() { for (const port of this.known.values()) { port.state = 'disconnected'; port.connection = 'closed'; port.changed(); } this.inputs.clear(); this.outputs.clear(); }
+    async close() { accesses.delete(this.id); this.offline(); await rpc(this.id, 'disconnect'); }
+    offline() {
+      this.closed = true; clearTimeout(this.clockTimer);
+      for (const timer of this.inputTimers) clearTimeout(timer);
+      this.inputTimers.clear();
+      for (const port of this.known.values()) { port.state = 'disconnected'; port.connection = 'closed'; port.changed(); }
+      this.inputs.clear(); this.outputs.clear();
+    }
   }
   window.addEventListener('message', event => {
     const message = event.data;
@@ -141,12 +193,13 @@
       return;
     }
     for (const access of accesses.values()) if (access.client === message.client) {
-      if (message.event === 'ump') access.inputs.get(message.port)?.receive(message);
+      if (message.event === 'ump') { const port = access.inputs.get(message.port); if (port) access.incoming(port, message); }
       if (message.event === 'ports') access.update(message);
       if (message.event === 'error') fire(access, 'error', { error: new Error(message.message) });
     }
   });
   async function request(raw, options = {}) {
+    if (!Number.isFinite(options.receiveBufferMs ?? 0) || (options.receiveBufferMs ?? 0) < 0 || (options.receiveBufferMs ?? 0) > 100) throw new RangeError('Receive buffer must be between 0 and 100 ms');
     if (!window.isSecureContext) throw new DOMException('HTTPS or localhost is required', 'SecurityError');
     if (document.permissionsPolicy?.allowsFeature && !document.permissionsPolicy.allowsFeature('midi')) throw new DOMException('MIDI is blocked by Permissions Policy', 'SecurityError');
     const until = performance.now() + 3000;
@@ -165,13 +218,10 @@
     const response = await rpc(id, 'connect', { sysex: options.sysex === true });
     const access = new BridgeAccess(id, raw);
     access.client = response.client; access.offset = response.result.hostTime - (start + performance.now()) / 2;
-    let bestRoundTrip = Infinity;
-    for (let sample = 0; sample < 3; sample++) {
-      const sent = performance.now(), clock = await rpc(id, 'clock'), received = performance.now();
-      if (received - sent < bestRoundTrip) { bestRoundTrip = received - sent; access.offset = clock.result - (sent + received) / 2; }
-    }
+    access.receiveBufferMs = options.receiveBufferMs ?? response.result.receiveBufferMs ?? 0;
+    await access.calibrate();
     access.sysexEnabled = response.result.sysexEnabled; access.capabilities = response.result.capabilities;
-    accesses.set(id, access); access.update(response.result); return access;
+    accesses.set(id, access); access.update(response.result); access.refreshClock(); return access;
   }
   Object.defineProperty(navigator, 'requestMIDI2Access', { configurable: true, value: options => request(true, options) });
   Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: options => request(false, options) });

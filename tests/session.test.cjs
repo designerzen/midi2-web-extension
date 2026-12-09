@@ -16,6 +16,7 @@ test('shared input ownership survives one client closing; full UMP values surviv
   call('a', 'open', { port: input }); call('b', 'open', { port: input }); call('a', 'open', { port: output });
   const words = [0x4f123c4a, 0xdeadbeef]; call('a', 'send', { port: output, words });
   assert.deepEqual(events.map(e => e.client), ['a', 'b']); assert.deepEqual(events[0].words, words);
+  assert.equal(events[0].hostTime, events[1].hostTime, 'all subscribers share the capture timestamp');
   call('a', 'close', { port: input }); events.length = 0; call('a', 'send', { port: output, words });
   assert.deepEqual(events.map(e => e.client), ['b']); session.destroy();
 });

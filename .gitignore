@@ -3,3 +3,4 @@ build/
 release/
 .host/
 *.log
+reports/

@@ -5,6 +5,8 @@
   "description": "Tray-resident native MIDI 2.0 bridge for websites",
   "main": "desktop/main.cjs",
   "scripts": {
+    "transport:lab": "node scripts/transport-lab.cjs",
+    "benchmark:transport": "node scripts/benchmark-transport.cjs",
     "start": "node scripts/run-electron.cjs .",
     "start:mock": "node scripts/start-mock.cjs",
     "build:native": "node-gyp rebuild",
@@ -23,7 +25,8 @@
     "electron": "45.1.0",
     "electron-builder": "26.18.0",
     "node-gyp": "13.1.0",
-    "playwright": "^1.64.1"
+    "playwright": "^1.64.1",
+    "werift": "^0.29.3"
   },
   "build": {
     "asar": false,
@@ -98,6 +101,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "qrcode": "^1.5.4",
     "ws": "^8.23.1"
   },
   "packageManager": "pnpm@12.23.0"

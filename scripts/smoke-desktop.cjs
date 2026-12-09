@@ -47,7 +47,26 @@ async function main() {
   assert.equal(state.server.status().listening, true); assert.equal(state.server.port, second);
   assert.equal(previous.status().listening, false);
   await assert.rejects(connect(first), /ECONNREFUSED/);
-  console.log('Desktop smoke passed: tray icon, isolated renderer, pairing approval, WebSocket session, minimise/close to tray and restore.');
+  await until(async () => (await run('document.querySelector("#connections img")?.src || ""')).startsWith('data:image/png;base64,'), 'local QR code');
+  const localServer = state.server;
+  await run('document.querySelector("#networkSharing").click()');
+  await until(() => state.server !== localServer && state.server.status().listening, 'network sharing restart');
+  assert.equal(state.server.transport.address().address, '0.0.0.0');
+  await until(async () => (await run('document.querySelector("#connection-hint").textContent')).includes('Scan a QR code'), 'network setup cards');
+  const cards = await run('window.bridge.status().then(status => status.connections)');
+  assert.ok(cards.length > 0);
+  assert.ok(cards.every(card => !card.web.includes('127.0.0.1') && card.qr.startsWith('data:image/png;base64,')));
+  await run('document.querySelector("#connections button").click()');
+  const { clipboard } = require('electron');
+  assert.equal(await clipboard.readText(), cards[0].web);
+  const sharedServer = state.server;
+  const remote = await connect(sharedServer.port); await remote.next(message => message.type === 'pairing');
+  sharedServer.approve(sharedServer.status().pending[0].id); await remote.next(message => message.type === 'ready');
+  await run('window.bridge.settings({ networkSharing: false })');
+  await remote.done;
+  assert.equal(sharedServer.status().listening, false);
+  assert.equal(state.server.transport.address().address, '127.0.0.1');
+  console.log('Desktop smoke passed: tray, isolated renderer, pairing, MIDI session, window behaviour, network sharing toggle, QR codes, copied setup address and receiver disconnection.');
 }
 main().then(() => { clearTimeout(timeout); app.quit(); }, error => { console.error(error); app.exit(1); });
 app.on('quit', () => { try { fs.rmSync(data, { recursive: true, force: true }); } catch {} });

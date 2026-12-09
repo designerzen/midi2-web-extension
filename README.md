@@ -4,7 +4,7 @@ Native MIDI 2.0 for websites, in three parts:
 
 | Part | Folder | What it does |
 | --- | --- | --- |
-| Desktop app | `desktop/`, `host/`, `native/` | Electron tray app. Owns the native MIDI ports (adapted from Harmoneasy) and serves them over a WebSocket on `127.0.0.1`. |
+| Desktop app | `desktop/`, `host/`, `native/` | Electron tray app. Owns the native MIDI ports (adapted from Harmoneasy) and serves them over a local or opt-in LAN WebSocket. |
 | Browser extension | `extension/` | Chrome / Edge Manifest V3 extension. Connects to the app and patches `navigator` on websites you approve. |
 | Website library | `lib/` | `midi2-bridge-client`, a dependency-free ES module that turns the extension's events into typed MIDI 2.0 messages. See [lib/README.md](lib/README.md). |
 
@@ -46,7 +46,40 @@ The app must be running while websites use MIDI. Minimising or closing its windo
 
 The app is an unsigned development build.
 
+## Connect multiple computers
+
+On the host computer, open the **Bridge** tab and enable **Share MIDI on this network**. The app shows a QR code, a web setup address and a WebSocket bridge address for each IPv4 network interface. Copy the setup address to another computer or scan the QR code to open the instructions. QR codes contain the setup address only, never a pairing token.
+
+1. Install the browser extension in Chrome or Edge on each receiving computer. Only the host needs the desktop app.
+2. Open the setup address, then open the extension popup. Expand **Bridge connection**, choose **Use this bridge**, then **Save & connect**. Alternatively paste the host’s `ws://192.168.x.x:38620` address directly.
+3. Check the pairing code and click **Allow** in the host app for each browser.
+4. Open your MIDI website over HTTPS, enable MIDI in the extension, reload, and choose the bridge’s MIDI input.
+
+Every subscribed receiver gets the same input messages, including the built-in test instrument and any MIDI clock sent by the source. Up to 128 browser connections and 128 saved browser pairings per extension ID are supported. Receiving applications decide how to follow MIDI clock or transport; this does not distribute audio or guarantee synchronised playback. Paired receivers can also send to the host’s MIDI outputs, subject to their site permissions.
+
+Use the address for the network shared by your computers. If a receiver cannot connect, allow inbound TCP on the bridge port (default **38620**) through the host firewall on your trusted network, check Wi-Fi client isolation, and keep the host running. Addresses may change when the host reconnects to the network. Switching a receiver to another bridge requires pairing again. **Use this computer** returns the extension to the default local bridge. Turning sharing off disconnects receivers and restores local-only access.
+
 ## Develop
+
+### Timing and transport experiments
+
+WebSocket remains the normal desktop transport. MIDI output commands are pipelined in order rather than waiting for an acknowledgement after each packet. Large SysEx messages use bounded batches and retain message ordering. Permissions, scheduling, cancellation and note cleanup still apply.
+
+Every receiver of a MIDI input gets the same host capture timestamp. Page clocks are calibrated on connection and refreshed every ten seconds. In the extension’s **Site options**, **Input timing buffer (ms)** adds an optional 0–100 ms receive buffer (default 0). Save and reload the site after changing it. This trades latency for smoother arrival timing; it cannot guarantee synchronised audio or recover events that arrive after their deadline. Closing an input or losing the bridge cancels its buffered messages.
+
+Sites can override that buffer with `navigator.requestMIDI2Access({ receiveBufferMs: 10 })` or `connectMIDI2({ receiveBufferMs: 10 })`. `access.timing` / `midi.timing` report the latest clock round trip, estimated clock offset, received message count, late arrival count (more than 1 ms past the capture time plus buffer), and maximum arrival lateness. These are JavaScript timing estimates, not hardware latency measurements. Raw UMP events and library messages expose `playbackTime` alongside the original `receivedTime` for apps that schedule playback.
+
+To compare transports in development:
+
+```sh
+pnpm benchmark:transport       # isolated Chromium fixtures; saves reports/transport-benchmark.json
+pnpm transport:lab             # mock host, local-only port 38621
+pnpm transport:lab --lan       # explicitly expose the mock lab on your trusted LAN
+```
+
+Load the current extension, choose **Bridge connection → Open transport lab**, and connect to the address printed by the lab host. Approve its six-digit code in the host terminal. Measure WebSocket, choose **Try WebRTC**, and measure again. Download the JSON results for each Ethernet/Wi-Fi setup. The lab uses a development-only `werift` peer; it shares the bridge’s pairing, MIDI session and permission checks. MIDI uses a reliable ordered data channel. An additional unordered channel with a 5 ms packet lifetime echoes numbered diagnostic probes only; that lifetime limits retransmission effort, not end-to-end delay. The prototype uses packet lifetime because werift 0.29.3 treats `maxRetransmits: 0` as unset in its send-side abandonment check. Local ICE candidates are used with no external STUN or TURN service. Failed negotiation retains WebSocket; an active transport failure ends the session, so reconnect with WebSocket rather than replaying potentially delivered notes.
+
+The automated benchmark compares serial acknowledgements with pipelining in a Node VM using the real worker source, a real paired WebSocket, stub browser messaging/storage and an injected 15 ms send-reply delay. It then measures local Chromium-to-Node WebSocket and WebRTC round-trip distributions, jitter and missing responses over repeated trials. A separate WebRTC impairment test uses a seeded random generator to drop approximately 10% of outbound encrypted host ICE application datagrams in-process after negotiation; it does not simulate TCP loss. The “late over 10 ms” statistic is an RTT threshold, not a one-way playback deadline. Single-machine results do not establish an Ethernet/Wi-Fi advantage or include native hardware timing. The desktop app does not load or ship the experimental WebRTC dependency.
 
 Use Node.js 22.2 or newer and pnpm. Native compilation requires Visual Studio C++ build tools and Python on Windows, Xcode command-line tools on macOS, or C++ tools and ALSA development headers on Linux.
 
@@ -89,11 +122,11 @@ The full library API is in [lib/README.md](lib/README.md).
 
 ## Security model
 
-- The server listens only on `127.0.0.1`.
-- Any web page can attempt a loopback WebSocket, so the app rejects every connection whose browser-set `Origin` is not a `chrome-extension://` origin, and any unexpected `Host` header.
+- The server listens on `127.0.0.1` by default. Explicitly enabling network sharing binds IPv4 `0.0.0.0`; use only on a trusted network and do not forward the port to the internet.
+- The app rejects every WebSocket whose browser-set `Origin` is not a `chrome-extension://` origin, and any `Host` other than localhost or an enabled local IPv4 interface. An unauthenticated HTTP setup page on the same port contains instructions, with no MIDI access or pairing credentials.
 - A new extension must be approved in the app. It then receives a random token; the app stores only its hash. Revoke it from the app at any time.
 - The extension decides which websites may use MIDI, which devices they see and whether they may use System Exclusive. It takes the website's origin from browser metadata, never from page claims.
-- The connection is not encrypted. It never leaves the machine, but software running as you with the ability to read loopback traffic or your browser profile is outside this model.
+- The connection is not encrypted. In network sharing mode MIDI and pairing credentials travel over the LAN; software or network peers able to read that traffic are outside this model. Pairing gates access but does not authenticate or encrypt the network transport.
 
 ## Extension API
 
