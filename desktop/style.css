@@ -230,3 +230,9 @@
 .legend b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .key { width: 10px; height: 10px; border-radius: 3px; }
 .monitor-log { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; overflow-x: auto; }
+
+.say-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; }
+.say-controls { display: flex; gap: var(--space-2); }
+.say-controls input { flex: 1; min-width: 0; }
+.say-form p { margin: 0; }
+.say-form p:empty { display: none; }

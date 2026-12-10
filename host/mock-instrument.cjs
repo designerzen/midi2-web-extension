@@ -11,6 +11,7 @@ const VIRTUAL_INPUT_NAME = 'AudioBus Composer (MIDI 2.0)';
 const VIRTUAL_INPUT_MANUFACTURER = 'AudioBus';
 const VIRTUAL_INPUT_INDEX = 999001;
 
+const MAX_LYRIC_LENGTH = 256;
 const EXPRESSION_INTERVAL_MS = 40; // 25 Hz smooth expressive modulation
 const DEFAULT_PARTS = ['melody', 'bass', 'harmony', 'percussion'];
 
@@ -41,14 +42,37 @@ function clamp(v, min, max) {
   return !Number.isFinite(v) ? min : v < min ? min : v > max ? max : v;
 }
 
+const spoken = value => String(value).replace(/-/g, ' ');
+const SPOKEN_SETTINGS = {
+  genre: v => `Genre ${spoken(v)}`,
+  emotion: v => `Mood ${spoken(v)}`,
+  tempo: v => `Tempo ${v} beats per minute`,
+  energy: v => `Energy ${Math.round(v * 100)} percent`,
+  root: v => `Key ${['C', 'C sharp', 'D', 'E flat', 'E', 'F', 'F sharp', 'G', 'A flat', 'A', 'B flat', 'B'][v]}`,
+  mode: v => `Mode ${spoken(v)}`,
+  tuning: v => `Tuning ${spoken(v)}`,
+  algorithm: v => `Algorithm ${spoken(v)}`,
+  parts: v => `Parts: ${v.map(p => p === 'percussion' ? 'drums' : p).join(', ')}`,
+  mpe: v => `M P E ${v ? 'on' : 'off'}`
+};
+function describeChanges(before, after) {
+  return Object.entries(SPOKEN_SETTINGS)
+    .filter(([key]) => String(before[key]) !== String(after[key]))
+    .map(([key, describe]) => describe(after[key]))
+    .join('. ');
+}
+
 class MockInstrument extends EventEmitter {
-  constructor({ enabled = true, mpe = true, flexData = true, pianoProfile = true, drumProfile = true, options = {} } = {}) {
+  constructor({ enabled = true, mpe = true, flexData = true, pianoProfile = true, drumProfile = true, assistiveText = false, options = {} } = {}) {
     super();
     this.enabled = Boolean(enabled);
     this.playing = false;
     this.flexData = Boolean(flexData);
     this.pianoProfileEnabled = Boolean(pianoProfile);
     this.drumProfileEnabled = Boolean(drumProfile);
+    this.assistiveText = Boolean(assistiveText);
+    this.announcement = null; // last description sent: { id, text }
+    this.announcedSection = '';
     this.translator = new MPETranslator({ mpe });
     this.piano = new PianoProfileGenerator();
     this.drums = new DrumProfileGenerator();
@@ -126,6 +150,33 @@ class MockInstrument extends EventEmitter {
         catch {}
       }
     }
+  }
+
+  // Describes the instrument in words, for a receiver to speak or show in braille.
+  announce(text) {
+    if (!this.assistiveText || !this.enabled) return;
+    this.sendAssistive(text);
+  }
+
+  sendAssistive(text) {
+    const packets = flex.assistiveText(text);
+    this.announcement = { id: (this.announcement?.id ?? 0) + 1, text };
+    this.emitPackets(packets);
+    this.emit('change');
+    return packets;
+  }
+
+  // Sends typed words as a Flex Data lyric or as assistive text, playing or not.
+  say(text, kind = 'lyric') {
+    // A zero byte would end the message early, so control characters become spaces.
+    const words = String(text ?? '').replace(/\p{Cc}+/gu, ' ').trim();
+    if (!words) throw new Error('Type some text to send');
+    if (words.length > MAX_LYRIC_LENGTH) throw new Error(`Text is limited to ${MAX_LYRIC_LENGTH} characters`);
+    if (!this.enabled) throw new Error('Turn on the virtual MIDI 2.0 input port first');
+    let packets;
+    if (kind === 'assistive') packets = this.sendAssistive(words);
+    else this.emitPackets(packets = flex.lyric(words));
+    return { text: words, packets: packets.length, receivers: this.umpListeners.size };
   }
 
   currentBarContext() {
@@ -285,6 +336,11 @@ class MockInstrument extends EventEmitter {
           this.emitPackets(this.drums.onPhraseStart({ genre: this.options.genre }));
         }
         this.updateNowPlaying();
+        // Only a new section is worth interrupting the listener for.
+        if (phrase.section && phrase.section !== this.announcedSection) {
+          this.announcedSection = phrase.section;
+          this.announce(`New section: ${spoken(phrase.section)}`);
+        }
         this.emit('change');
       },
       onRevise: phrase => {
@@ -302,6 +358,9 @@ class MockInstrument extends EventEmitter {
       }
     }, { maxGapMs: 2000 });
 
+    const o = this.options;
+    this.announcedSection = '';
+    this.announce(`Playing ${spoken(o.genre)} music, mood ${spoken(o.emotion)}, ${o.tempo} beats per minute, M P E ${this.mpe ? 'on' : 'off'}`);
     this.session.start();
 
     this.expressionTimer = setInterval(() => {
@@ -331,6 +390,7 @@ class MockInstrument extends EventEmitter {
   }
 
   stop() {
+    const wasPlaying = this.playing;
     if (this.expressionTimer) {
       clearInterval(this.expressionTimer);
       this.expressionTimer = null;
@@ -348,6 +408,7 @@ class MockInstrument extends EventEmitter {
     this.eventsById.clear();
     this.currentPhrase = null;
     this.lastBarKey = '';
+    if (wasPlaying) this.announce('Stopped');
     this.emit('change');
     return this.status();
   }
@@ -373,6 +434,9 @@ class MockInstrument extends EventEmitter {
   async configure(patch = {}) {
     await this.ensureLoaded();
     let portChanged = false;
+    const before = { ...this.options, mpe: this.mpe };
+    const assistiveTurnedOn = patch.assistiveText === true && !this.assistiveText;
+    if (typeof patch.assistiveText === 'boolean') this.assistiveText = patch.assistiveText;
 
     if (typeof patch.enabled === 'boolean' && patch.enabled !== this.enabled) {
       if (!patch.enabled && this.playing) this.stop();
@@ -416,6 +480,9 @@ class MockInstrument extends EventEmitter {
     }
 
     if (portChanged) this.emit('port-change');
+    if (assistiveTurnedOn) this.announce(`Spoken descriptions on. The instrument is ${this.playing ? 'playing' : 'stopped'}.`);
+    const changes = describeChanges(before, { ...this.options, mpe: this.mpe });
+    if (changes) this.announce(changes);
     this.emit('change');
     return this.status();
   }
@@ -452,6 +519,8 @@ class MockInstrument extends EventEmitter {
       flexData: this.flexData,
       pianoProfile: this.pianoProfileEnabled,
       drumProfile: this.drumProfileEnabled,
+      assistiveText: this.assistiveText,
+      announcement: this.announcement,
       portName: VIRTUAL_INPUT_NAME,
       activeVoices: this.translator.activeCount,
       packetCount: this.packetCount,

@@ -293,3 +293,54 @@ test('MockInstrument streams Flex Data, Piano Profile, and Drum Profile packets 
     session.destroy();
   }
 });
+
+test('typed text is sent as a Flex Data lyric that reassembles exactly', async () => {
+  const { decode, collectText } = require('./ump-spec.cjs');
+  const instrument = new MockInstrument({ enabled: true });
+  const received = [];
+  instrument.onUmp((_index, words) => received.push(validateUMP(words)));
+  const text = 'Sing this longer line, café ♪';
+
+  const sent = instrument.say(`  ${text}\n`);
+  assert.deepEqual(sent, { text, packets: received.length, receivers: 1 });
+  assert.ok(received.length > 1);
+  assert.deepEqual(collectText(received.map(decode)), [{ bank: 2, status: 1, text }]);
+  assert.equal(collectText((instrument.say('a\u0000b'), received.slice(sent.packets).map(decode)))[0].text, 'a b');
+
+  assert.throws(() => instrument.say('   '), /Type some text/);
+  assert.throws(() => instrument.say('x'.repeat(257)), /256/);
+  await instrument.configure({ enabled: false });
+  assert.throws(() => instrument.say('hi'), /virtual MIDI 2.0 input port/);
+  instrument.destroy();
+});
+
+test('assistive text describes playback and setting changes as Flex Data', async () => {
+  const { decode, collectText } = require('./ump-spec.cjs');
+  const instrument = new MockInstrument({ assistiveText: true });
+  let received = [];
+  instrument.onUmp((_index, words) => received.push(words));
+  // Assistive text uses performance text status 0 until the specification assigns one.
+  const spokenSince = () => {
+    const texts = collectText(received.filter(w => w[0] >>> 28 === 0xd).map(decode));
+    received = [];
+    return texts.filter(t => t.bank === 2 && t.status === 0).map(t => t.text);
+  };
+  try {
+    await instrument.start();
+    assert.match(spokenSince()[0], /^Playing pop music, mood joy, 108 beats per minute, M P E on$/);
+    await instrument.configure({ tempo: 120, mpe: false });
+    assert.deepEqual(spokenSince(), ['Tempo 120 beats per minute. M P E off']);
+    await instrument.configure({ tempo: 120 });
+    assert.deepEqual(spokenSince(), []);
+    instrument.stop();
+    assert.deepEqual(spokenSince(), ['Stopped']);
+
+    await instrument.configure({ assistiveText: false, genre: 'jazz' });
+    assert.deepEqual(spokenSince(), []);
+    instrument.say('Preset 24, warm pad', 'assistive');
+    assert.deepEqual(spokenSince(), ['Preset 24, warm pad']);
+    assert.equal(instrument.status().announcement.text, 'Preset 24, warm pad');
+  } finally {
+    instrument.destroy();
+  }
+});

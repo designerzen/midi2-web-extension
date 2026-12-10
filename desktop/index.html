@@ -171,6 +171,48 @@
           <input type="checkbox" role="switch" id="inst-mpe">
         </label>
 
+        <div class="option-group" role="group" aria-labelledby="assist-label">
+          <span id="assist-label" class="group-label">Assistive text (prototype)</span>
+          <label class="toggle-row">
+            <span class="toggle-text">
+              <span class="toggle-title">Describe what the instrument is doing</span>
+              <span class="toggle-hint">Sends MIDI 2.0 Flex Data text for blind users</span>
+            </span>
+            <input type="checkbox" role="switch" id="inst-assist">
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-text">
+              <span class="toggle-title">Read assistive text aloud</span>
+              <span class="toggle-hint">Uses this computer's offline voice. Leave off if your screen reader already reads it</span>
+            </span>
+            <input type="checkbox" role="switch" id="inst-speak">
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-text">
+              <span class="toggle-title">Also read from connected MIDI devices</span>
+              <span class="toggle-hint">Other programs may not be able to use a device while this is on</span>
+            </span>
+            <input type="checkbox" role="switch" id="readDevices">
+          </label>
+          <p id="assist-last" class="muted" aria-live="polite"></p>
+          <form id="assist-form" class="say-form">
+            <label for="assist-text" class="field-label">Text to speak</label>
+            <div class="say-controls">
+              <input id="assist-text" type="text" maxlength="256" placeholder="Filter cutoff, 3012 hertz" autocomplete="off" required>
+              <button type="submit" class="compact">Send</button>
+            </div>
+          </form>
+        </div>
+
+        <form id="say-form" class="say-form">
+          <label for="say-text" class="field-label">Lyrics (MIDI 2.0 Flex Data)</label>
+          <div class="say-controls">
+            <input id="say-text" type="text" maxlength="256" placeholder="Type words to send" autocomplete="off" required>
+            <button type="submit" class="compact">Send</button>
+          </div>
+          <p id="say-result" class="muted" role="status" aria-live="polite"></p>
+        </form>
+
         <details id="inst-more" class="disclosure">
           <summary>More options</summary>
           <div class="disclosure-body">

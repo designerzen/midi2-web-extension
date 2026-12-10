@@ -4,6 +4,8 @@ const path = require('node:path');
 const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
 const { MockInstrument } = require('../host/mock-instrument.cjs');
 const { OutputMonitor } = require('../host/output-monitor.cjs');
+const { AssistiveReader } = require('../host/assistive-reader.cjs');
+const { tapInputs } = require('../host/input-tap.cjs');
 const { BridgeServer } = require('../host/server.cjs');
 const { connectionCards } = require('../host/network.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
@@ -17,6 +19,16 @@ const page = path.join(__dirname, 'index.html');
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
 const monitor = new OutputMonitor();
+const reader = new AssistiveReader();
+let tap = null;
+reader.on('text', message => {
+  if (state.window && !state.window.isDestroyed()) state.window.webContents.send('assistive-text', message);
+});
+// Reading devices is opt-in: on Windows an open input can be unavailable to other programs.
+function watchDevices() {
+  try { tap?.watch(state.settings.readDevices ? tap.getUmpInputs() : []); }
+  catch (error) { console.error('Cannot read MIDI inputs:', error.message); }
+}
 const state = { window: null, tray: null, server: null, settings: null, updates: null, instrument: null, indicator: null };
 let backend, backendError = null, store, settingsFile, quitting = false, updating = false;
 let changing = Promise.resolve(), launcherError = null, stopping = null, drained = false;
@@ -132,6 +144,7 @@ async function applySettings(patch) {
   if (state.settings.browserLaunch !== previous.browserLaunch) applyLauncher();
   if (state.settings.autoUpdate !== previous.autoUpdate) state.updates.automatic(state.settings.autoUpdate);
   if ((state.settings.port !== previous.port || state.settings.networkSharing !== previous.networkSharing) && !quitting) { await state.server.stop(); await startServer(); }
+  if (state.settings.readDevices !== previous.readDevices) watchDevices();
   update(); return state.settings;
 }
 const extensionFolder = () => app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(__dirname, '../extension');
@@ -159,16 +172,27 @@ async function start() {
   settingsFile = path.join(data, 'settings.json');
   state.settings = preferences.load(settingsFile);
   store = new PairingStore(path.join(data, 'pairings.json'));
-  state.instrument = new MockInstrument({ enabled: !smoke, mpe: true });
+  state.instrument = new MockInstrument({ enabled: !smoke, mpe: true, assistiveText: true });
   state.instrument.on('change', update);
-  state.instrument.on('packets', packets => monitor.record(packets));
+  state.instrument.on('packets', packets => {
+    monitor.record(packets);
+    for (const words of packets) reader.push('mock instrument', words);
+  });
   state.instrument.on('port-change', () => { state.server?.checkDevices(); update(); });
   let baseBackend = null;
   try { baseBackend = createBackend({ mock }); }
   catch (error) { backendError = error.message; console.error('Native MIDI backend unavailable:', error.message); }
-  backend = attachVirtualInput(baseBackend, state.instrument);
+  if (baseBackend) {
+    tap = tapInputs(baseBackend, (index, words) => reader.push(`input ${index}`, words));
+    // Native methods are not copied by spreading, so forward the ones the app uses.
+    for (const name of ['getCapabilities', 'getUmpInputs', 'getUmpOutputs', 'openUmpOutput', 'closeUmpOutput', 'sendUmp']) tap[name] = (...args) => baseBackend[name](...args);
+  }
+  backend = attachVirtualInput(tap, state.instrument);
   createUpdates();
   await startServer();
+  watchDevices();
+  // Devices can be plugged in at any time.
+  setInterval(watchDevices, 2000).unref?.();
   applyLauncher();
   state.updates.automatic(state.settings.autoUpdate);
   handle('status', status);
@@ -187,6 +211,7 @@ async function start() {
   // Each performance gets fresh statistics.
   handle('instrument-start', () => { monitor.reset(); return state.instrument.start(); });
   handle('instrument-monitor', () => monitor.snapshot());
+  handle('instrument-say', ({ text, kind }) => state.instrument.say(text, kind));
   handle('instrument-stop', () => state.instrument.stop());
   handle('instrument-config', patch => state.instrument.configure(patch));
   handle('instrument-randomize', () => state.instrument.randomize());

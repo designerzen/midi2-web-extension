@@ -72,6 +72,10 @@ async function main() {
   await run('document.querySelector("#inst-toggle").click()');
   await until(async () => (await run('document.querySelectorAll("#monitor-chart rect").length')) > 3, 'the outgoing MIDI chart');
   assert.notEqual(await run('document.querySelector("#monitor-total").textContent'), '0');
+  await run('document.querySelector("#say-text").value = "hello world"; document.querySelector("#say-form button").click()');
+  await until(async () => (await run('document.querySelector("#say-result").textContent')).includes('hello world'), 'the lyric to be sent');
+  await run('document.querySelector("#assist-text").value = "filter open"; document.querySelector("#assist-form button").click()');
+  await until(async () => (await run('document.querySelector("#assist-last").textContent')) === 'filter open', 'the assistive text to be sent');
   await run('document.querySelector("#inst-toggle").click()');
   await until(() => run('document.querySelector("#monitor").hidden'), 'the monitor to hide after stopping');
   console.log('Desktop smoke passed: tray, isolated renderer, pairing, MIDI session, window behaviour, network sharing toggle, QR codes, copied setup address and receiver disconnection.');

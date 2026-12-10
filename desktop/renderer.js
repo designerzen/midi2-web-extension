@@ -1,6 +1,6 @@
 'use strict';
 const find = id => document.querySelector('#' + id);
-const toggles = ['minimizeToTray', 'startInTray', 'launchAtLogin', 'browserLaunch', 'autoUpdate', 'networkSharing'];
+const toggles = ['minimizeToTray', 'startInTray', 'launchAtLogin', 'browserLaunch', 'autoUpdate', 'networkSharing', 'readDevices'];
 const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const labelize = value => value.split('-').map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join(' ');
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
@@ -288,6 +288,7 @@ function renderInstrument(inst) {
   if (liveDot) liveDot.hidden = !inst.playing;
   instrumentPlaying = inst.playing;
   watchOutput(inst.playing);
+  find('inst-assist').checked = inst.assistiveText;
 
   if (!catalogReady && inst.catalog) {
     fillSelect('inst-genre', inst.catalog.genres);
@@ -340,6 +341,29 @@ function renderInstrument(inst) {
     box.checked = o.parts.includes(box.dataset.part);
   }
 }
+
+// Only voices installed on this computer are used, so nothing is sent online.
+function offlineVoice() {
+  const voices = speechSynthesis.getVoices().filter(voice => voice.localService);
+  const language = navigator.language.split('-')[0];
+  return voices.find(voice => voice.default && voice.lang.startsWith(language))
+    ?? voices.find(voice => voice.lang.startsWith(language)) ?? voices[0];
+}
+speechSynthesis.getVoices(); // the list loads in the background
+
+function readAssistiveText({ text }) {
+  find('assist-last').textContent = text;
+  if (!find('inst-speak').checked) return;
+  const voice = offlineVoice();
+  if (!voice) { find('problem').textContent = 'No offline voice is installed on this computer'; return; }
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = voice;
+  utterance.lang = voice.lang;
+  // The newest text replaces anything still being spoken.
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
+window.bridge.onAssistiveText(readAssistiveText);
 
 // Polls only while the instrument plays and its tab is open.
 let monitorTimer = null;
@@ -404,6 +428,29 @@ find('copy').onclick = () => attempt(async () => {
 });
 find('update').onclick = () => attempt(() => window.bridge.update());
 find('inst-toggle').onclick = () => attempt(() => instrumentPlaying ? window.bridge.instrumentStop() : window.bridge.instrumentStart());
+find('say-form').onsubmit = event => {
+  event.preventDefault();
+  find('say-result').textContent = '';
+  attempt(async () => {
+    const sent = await window.bridge.instrumentSay({ text: find('say-text').value, kind: 'lyric' });
+    find('say-result').textContent = sent.receivers ? `Sent “${sent.text}”` : `Sent “${sent.text}”, but no browser has this input open`;
+    find('say-text').select();
+  });
+};
+find('assist-form').onsubmit = event => {
+  event.preventDefault();
+  attempt(async () => {
+    await window.bridge.instrumentSay({ text: find('assist-text').value, kind: 'assistive' });
+    find('assist-text').select();
+  });
+};
+find('inst-assist').onchange = e => attempt(() => window.bridge.instrumentConfig({ assistiveText: e.target.checked }));
+const SPEAK_KEY = 'midi2-bridge-speak';
+try { find('inst-speak').checked = localStorage.getItem(SPEAK_KEY) === 'true'; } catch {}
+find('inst-speak').onchange = e => {
+  if (!e.target.checked) speechSynthesis.cancel();
+  try { localStorage.setItem(SPEAK_KEY, String(e.target.checked)); } catch {}
+};
 find('inst-shuffle').onclick = () => attempt(() => window.bridge.instrumentRandomize());
 find('inst-genre').onchange = e => attempt(() => window.bridge.instrumentConfig({ genre: e.target.value }));
 find('inst-emotion').onchange = e => attempt(() => window.bridge.instrumentConfig({ emotion: e.target.value }));

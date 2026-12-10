@@ -166,7 +166,12 @@ function flexText(statusBank, status, text, { group = 0, channel = 0, groupAddre
   return packets;
 }
 
+// MIDI Assistive Text (text for speech or braille) is still being drafted by the MIDI
+// Association and has no assigned status yet. Until it does, use "unknown performance text".
+const ASSISTIVE_TEXT = Object.freeze({ bank: 0x02, status: 0x00 });
+
 const flex = Object.freeze({
+  assistiveText: (text, opts) => flexText(ASSISTIVE_TEXT.bank, ASSISTIVE_TEXT.status, text, opts),
   tempo: flexTempo,
   timeSignature: flexTimeSignature,
   metronome: flexMetronome,
@@ -375,6 +380,7 @@ class DrumProfileGenerator {
 module.exports = {
   flex,
   flexPacket,
+  ASSISTIVE_TEXT,
   PianoProfileGenerator,
   DrumProfileGenerator,
   ATTR_PROFILE_SPECIFIC,
