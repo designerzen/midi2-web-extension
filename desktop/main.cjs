@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, nativeImage, nati
 const path = require('node:path');
 const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
 const { MockInstrument } = require('../host/mock-instrument.cjs');
+const { OutputMonitor } = require('../host/output-monitor.cjs');
 const { BridgeServer } = require('../host/server.cjs');
 const { connectionCards } = require('../host/network.cjs');
 const { PairingStore } = require('../host/pairing.cjs');
@@ -15,6 +16,7 @@ const { QUIT_CODE } = require('../shared/protocol.cjs');
 const page = path.join(__dirname, 'index.html');
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
+const monitor = new OutputMonitor();
 const state = { window: null, tray: null, server: null, settings: null, updates: null, instrument: null, indicator: null };
 let backend, backendError = null, store, settingsFile, quitting = false, updating = false;
 let changing = Promise.resolve(), launcherError = null, stopping = null, drained = false;
@@ -159,6 +161,7 @@ async function start() {
   store = new PairingStore(path.join(data, 'pairings.json'));
   state.instrument = new MockInstrument({ enabled: !smoke, mpe: true });
   state.instrument.on('change', update);
+  state.instrument.on('packets', packets => monitor.record(packets));
   state.instrument.on('port-change', () => { state.server?.checkDevices(); update(); });
   let baseBackend = null;
   try { baseBackend = createBackend({ mock }); }
@@ -181,7 +184,9 @@ async function start() {
     clipboard.writeText(address);
   });
   handle('update', () => state.updates.act());
-  handle('instrument-start', () => state.instrument.start());
+  // Each performance gets fresh statistics.
+  handle('instrument-start', () => { monitor.reset(); return state.instrument.start(); });
+  handle('instrument-monitor', () => monitor.snapshot());
   handle('instrument-stop', () => state.instrument.stop());
   handle('instrument-config', patch => state.instrument.configure(patch));
   handle('instrument-randomize', () => state.instrument.randomize());

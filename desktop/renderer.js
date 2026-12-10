@@ -287,6 +287,7 @@ function renderInstrument(inst) {
   if (testTab) testTab.hidden = false;
   if (liveDot) liveDot.hidden = !inst.playing;
   instrumentPlaying = inst.playing;
+  watchOutput(inst.playing);
 
   if (!catalogReady && inst.catalog) {
     fillSelect('inst-genre', inst.catalog.genres);
@@ -338,6 +339,44 @@ function renderInstrument(inst) {
   for (const box of document.querySelectorAll('[data-part]')) {
     box.checked = o.parts.includes(box.dataset.part);
   }
+}
+
+// Polls only while the instrument plays and its tab is open.
+let monitorTimer = null;
+function watchOutput(playing) {
+  find('monitor').hidden = !playing;
+  if (!playing) { clearInterval(monitorTimer); monitorTimer = null; return; }
+  monitorTimer ||= setInterval(drawOutput, 250);
+}
+
+async function drawOutput() {
+  if (find('panel-test').hidden) return;
+  const shot = await window.bridge.instrumentMonitor();
+  const number = value => value.toLocaleString();
+  find('monitor-rate').textContent = number(shot.perSecond);
+  find('monitor-total').textContent = number(shot.total);
+  find('monitor-voices').textContent = shot.sounding.length;
+  find('monitor-sounding').textContent = shot.sounding.join('  ') || '—';
+  for (const name of shot.categories) find(`monitor-${name}`).textContent = number(shot.totals[name]);
+
+  const sums = shot.history.map(bucket => bucket.reduce((a, b) => a + b, 0));
+  const peak = Math.max(10, ...sums);
+  find('monitor-peak').textContent = `peak ${number(Math.max(...sums))}`;
+  const chart = find('monitor-chart');
+  const width = 300 / shot.history.length, bars = [];
+  shot.history.forEach((bucket, i) => {
+    let y = 80;
+    bucket.forEach((value, series) => {
+      if (!value) return;
+      const height = value / peak * 80;
+      y -= height;
+      const bar = document.createElementNS(SVG_NS, 'rect');
+      for (const [key, v] of Object.entries({ x: i * width, y, width: width - 1, height, class: `series-${shot.categories[series]}` })) bar.setAttribute(key, v);
+      bars.push(bar);
+    });
+  });
+  chart.replaceChildren(...bars);
+  find('monitor-log').textContent = shot.recent.map(n => `${n.name.padEnd(4)} ch ${String(n.channel).padStart(2)}  vel ${String(n.velocity).padStart(5)}  [${n.words}]`).join('\n');
 }
 
 function list(id, values, build, empty) {

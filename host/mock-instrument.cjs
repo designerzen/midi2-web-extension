@@ -118,6 +118,7 @@ class MockInstrument extends EventEmitter {
   emitPackets(packets) {
     if (!packets.length) return;
     this.packetCount += packets.length;
+    this.emit('packets', packets);
     const timestamp = Date.now();
     for (const words of packets) {
       for (const listener of this.umpListeners) {

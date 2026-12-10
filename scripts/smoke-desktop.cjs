@@ -66,6 +66,14 @@ async function main() {
   await remote.done;
   assert.equal(sharedServer.status().listening, false);
   assert.equal(state.server.transport.address().address, '127.0.0.1');
+  window.show();
+  await run('document.querySelector("#tab-test").click()');
+  assert.equal(await run('document.querySelector("#monitor").hidden'), true);
+  await run('document.querySelector("#inst-toggle").click()');
+  await until(async () => (await run('document.querySelectorAll("#monitor-chart rect").length')) > 3, 'the outgoing MIDI chart');
+  assert.notEqual(await run('document.querySelector("#monitor-total").textContent'), '0');
+  await run('document.querySelector("#inst-toggle").click()');
+  await until(() => run('document.querySelector("#monitor").hidden'), 'the monitor to hide after stopping');
   console.log('Desktop smoke passed: tray, isolated renderer, pairing, MIDI session, window behaviour, network sharing toggle, QR codes, copied setup address and receiver disconnection.');
 }
 main().then(() => { clearTimeout(timeout); app.quit(); }, error => { console.error(error); app.exit(1); });

@@ -222,6 +222,33 @@
           </div>
         </details>
       </section>
+
+      <section id="monitor" class="card" aria-labelledby="monitor-title" hidden>
+        <div class="card-header">
+          <h2 id="monitor-title" class="card-title">Outgoing MIDI</h2>
+          <span class="pill live">Live</span>
+        </div>
+        <dl class="stats">
+          <div><dt>Messages / sec</dt><dd id="monitor-rate">0</dd></div>
+          <div><dt>Total sent</dt><dd id="monitor-total">0</dd></div>
+          <div><dt>Notes sounding</dt><dd id="monitor-voices">0</dd></div>
+        </dl>
+        <p id="monitor-sounding" class="sounding muted"></p>
+        <figure class="chart">
+          <figcaption><span>Messages per half second, last 30 s</span><span id="monitor-peak"></span></figcaption>
+          <svg id="monitor-chart" viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Messages sent over the last 30 seconds, by type"></svg>
+        </figure>
+        <ul class="legend">
+          <li><span class="key series-notes"></span>Notes <b id="monitor-notes">0</b></li>
+          <li><span class="key series-expression"></span>Expression <b id="monitor-expression">0</b></li>
+          <li><span class="key series-controls"></span>Controls <b id="monitor-controls">0</b></li>
+          <li><span class="key series-text"></span>Flex Data <b id="monitor-text">0</b></li>
+        </ul>
+        <details class="disclosure">
+          <summary>Latest notes</summary>
+          <div class="disclosure-body"><pre id="monitor-log" class="monitor-log" aria-label="Latest notes sent"></pre></div>
+        </details>
+      </section>
     </div>
 
     <!-- Tab 3: Settings -->
