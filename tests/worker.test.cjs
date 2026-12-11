@@ -4,7 +4,7 @@ const { BridgeServer } = require('../host/server.cjs');
 const { createBackend } = require('../host/backend.cjs');
 const { QUIT_CODE } = require('../shared/protocol.cjs');
 const { setup } = require('./worker-fixture.cjs');
-const until = async check => { const end = Date.now() + 3000; while (!(await check())) { assert.ok(Date.now() < end, 'timed out'); await new Promise(r => setTimeout(r, 10)); } };
+const until = async (check, timeout = 3000) => { const end = Date.now() + timeout;while (!(await check())) { assert.ok(Date.now() < end, 'timed out'); await new Promise(r => setTimeout(r, 10)); } };
 const everything = { 'https://example.com': { devices: '*', sysex: false } };
 
 test('site timing buffer reaches the page access and invalid buffers are rejected', async t => {
@@ -59,7 +59,9 @@ test('unreachable remote bridge never launches the local desktop app', async t =
   const context = await setup(t);
   await context.ui({ ui: 'connection', address: `ws://127.0.0.2:${context.port}` });
   await context.ui({ ui: 'link', start: true });
-  await until(async () => (await context.ui({ ui: 'status' })).result.state === 'disconnected');
+  // macOS drops packets to 127.0.0.2 instead of refusing them, so this can take
+  // as long as the worker's 5 second connection timeout.
+  await until(async () => (await context.ui({ ui: 'status' })).result.state === 'disconnected', 8000);
   assert.equal(context.launches.length, 0);
 });
 test('worker rejects sites without an extension-owned origin grant and never connects for them', async t => {
