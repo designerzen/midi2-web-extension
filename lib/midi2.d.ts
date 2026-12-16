@@ -1,5 +1,6 @@
 export type Words = Iterable<number>;
 export type Packet = [number, number];
+export type StreamPacket = [number, number, number, number];
 export interface ChannelOptions { group?: number; channel?: number; time?: number }
 export interface ValueOptions extends ChannelOptions { value32?: number }
 export interface NoteOptions extends ChannelOptions { velocity?: number; velocity16?: number; attributeType?: number; attribute?: number }
@@ -127,6 +128,39 @@ export interface ClientEvents {
   disconnect: { type: 'disconnect'; access: BridgeAccess; error: Error };
   error: { type: 'error'; error: Error; input?: BridgePort };
 }
+export interface FunctionBlock { block: number; name?: string; active: boolean; direction?: 'input' | 'output' | 'bidirectional'; midi1: 'no' | 'unrestricted' | '31250'; uiHint?: 'input' | 'output' | 'bidirectional'; firstGroup: number; groups: number; ciVersion: number; maxSysex8Streams: number }
+export interface DeviceIdentity { manufacturer: number[]; family: number; model: number; revision: number }
+export interface EndpointDescription {
+  umpVersion?: { major: number; minor: number }; protocols?: { midi1: boolean; midi2: boolean };
+  jitterReduction?: { transmit: boolean; receive: boolean }; staticFunctionBlocks?: boolean;
+  name?: string; productInstanceId?: string; identity: DeviceIdentity | null; functionBlocks: FunctionBlock[];
+}
+/** A parsed UMP Stream message (message type 0xF). `type` names it, e.g. 'endpointinfo' or 'functionblockinfo'. */
+export interface StreamMessage extends ParsedBase { type: string; [key: string]: unknown }
+export const streamPackets: {
+  /** filter bits: 1 info, 2 identity, 4 name, 8 product instance ID, 16 stream configuration; default 31. */
+  endpointDiscovery(options?: { major?: number; minor?: number; filter?: number }): StreamPacket;
+  functionBlockDiscovery(block?: number, filter?: number): StreamPacket;
+  streamConfigurationRequest(protocol: 1 | 2, options?: { jitterReceive?: boolean; jitterTransmit?: boolean }): Packet;
+};
+export class EndpointCollector {
+  readonly complete: boolean;
+  add(message: StreamMessage): boolean;
+  result(): EndpointDescription;
+}
+export type Profile = [number, number, number, number, number];
+export interface CIMessage { type: string; deviceId: number; subtype: number; version: number; source: number; destination: number; [key: string]: unknown }
+export interface CIDevice extends CIMessage {
+  type: 'discoveryreply'; identity: DeviceIdentity; maxSysexSize: number; functionBlock: number;
+  categories: { profiles: boolean; propertyExchange: boolean; processInquiry: boolean; raw: number };
+}
+export const ci: { broadcast: number; categories: { profiles: 4; propertyExchange: 8; processInquiry: 16 }; scope: { group: 0x7e; functionBlock: 0x7f } };
+/** Builds MIDI-CI SysEx payloads (without F0/F7) for MIDI2Output.sysex(). */
+export const ciMessages: Record<'discoveryInquiry' | 'discoveryReply' | 'profileInquiry' | 'profileInquiryReply' | 'setProfileOn' | 'setProfileOff' | 'profileEnabled' | 'profileDisabled' | 'invalidateMUID', (options: Record<string, unknown>) => number[]>;
+/** Returns null when the SysEx payload is not MIDI-CI. */
+export function parseCI(data: ArrayLike<number>): CIMessage | null;
+export function randomMUID(random?: () => number): number;
+export interface ConversationOptions { /** Milliseconds to wait, default 1000. */ timeout?: number; group?: number }
 export interface MIDI2Client {
   readonly connected: boolean; readonly closed: boolean;
   readonly timing: BridgeAccess['timing'];
@@ -136,6 +170,12 @@ export interface MIDI2Client {
   output(idOrName: string): MIDI2Output | undefined;
   on<K extends keyof ClientEvents>(type: K, fn: (event: ClientEvents[K]) => void): () => void;
   off<K extends keyof ClientEvents>(type: K, fn: (event: ClientEvents[K]) => void): void;
+  /** Reads a device's UMP endpoint and function blocks. */
+  discoverEndpoint(input: BridgePort | string, output: MIDI2Output | string, options?: ConversationOptions & { filter?: number }): Promise<EndpointDescription>;
+  /** Finds MIDI-CI devices; the result also carries your `muid`. Requires `sysex: true`. */
+  discoverCI(input: BridgePort | string, output: MIDI2Output | string, options?: ConversationOptions & { muid?: number; categories?: number; maxSysexSize?: number; identity?: DeviceIdentity }): Promise<CIDevice[] & { muid: number }>;
+  inquireProfiles(input: BridgePort | string, output: MIDI2Output | string, options: ConversationOptions & { source: number; destination: number; deviceId?: number }): Promise<{ enabled: Profile[]; disabled: Profile[] }>;
+  setProfile(input: BridgePort | string, output: MIDI2Output | string, options: ConversationOptions & { source: number; destination: number; profile: Profile; enabled?: boolean; scope?: number; channels?: number }): Promise<CIMessage>;
   close(): Promise<void>;
 }
 export interface ConnectOptions {

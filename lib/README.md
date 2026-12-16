@@ -72,3 +72,24 @@ Most value methods accept `(value, {value32, channel, group, time})`; `value32` 
 Pure exports: `packets` provides the same builder methods, returning a two-word array (or an array of packets for `sysex`); `parseUMP(words,context?)` parses one packet without state (SysEx7 fragments include `part` 0/1/2/3); `validateUMP` validates packet lengths and unsigned words. `scaleValue(value,fromBits,toBits)` implements MIDI min-center-max upscaling and truncating downscaling. `toUint16`, `toUint32`, `normalize`, `toPitch32`, `normalizePitch` convert normalized values. Special registered controllers with zero-extension or enumerated-value semantics should be supplied as exact `value32` values.
 
 Packet layouts and scaling follow [M2-104-UM](https://midi.org/universal-midi-packet-ump-and-midi-2-0-protocol-specification) and [M2-115-U](https://midi.org/midi-2-0-bit-scaling-and-resolution). TypeScript declarations are included in `midi2.d.ts`.
+
+## Discovering devices
+
+Port names are not a reliable way to tell what a device is. Ask the device itself, with the input and output of the same endpoint (ports given as objects, ids or names):
+
+```js
+const endpoint = await client.discoverEndpoint('Synth', 'Synth');
+// { name, protocols, identity, functionBlocks: [{ block, name, direction, firstGroup, groups, ciVersion }] }
+```
+
+`discoverEndpoint` uses UMP Stream messages (`streamPackets`, parsed by `parseUMP` as `endpointinfo`, `functionblockinfo` and so on). Rejects with a timeout error if the device does not answer, which is normal for MIDI 1.0 devices.
+
+MIDI-CI (initiator only) needs `connectMIDI2({ sysex: true })`:
+
+```js
+const devices = await client.discoverCI('Synth', 'Synth');       // devices.muid is your own MUID
+const { enabled, disabled } = await client.inquireProfiles('Synth', 'Synth', { source: devices.muid, destination: devices[0].source });
+await client.setProfile('Synth', 'Synth', { source: devices.muid, destination: devices[0].source, profile: disabled[0] });
+```
+
+Discovery announces SysEx ID `0x7C`, which the MIDI Association reserves for free, non-commercial products. Pass `identity` to `discoverCI` to announce your own. `ciMessages` and `parseCI` build and read the raw messages. Property Exchange and acting as a MIDI-CI responder are not implemented.
