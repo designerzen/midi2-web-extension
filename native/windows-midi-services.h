@@ -111,7 +111,7 @@ public:
         if (SUCCEEDED(hr)) hr = tracker->Initialize();
         if (SUCCEEDED(hr) && !tracker->VerifyConnectivity()) hr = HRESULT_FROM_WIN32(ERROR_SERVICE_NOT_ACTIVE);
         if (SUCCEEDED(hr)) hr = CoCreateGuid(&session);
-        if (SUCCEEDED(hr)) hr = tracker->AddClientSession(session, L"Harmoneasy");
+        if (SUCCEEDED(hr)) hr = tracker->AddClientSession(session, L"MIDI 2 Bridge");
         if (FAILED(hr)) { lastError = hr; shutdown(); return false; }
         lastError = S_OK; return true;
     }

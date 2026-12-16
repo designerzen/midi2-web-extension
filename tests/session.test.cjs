@@ -83,3 +83,19 @@ test('devices without a stable ID do not inherit a grant after replacement', () 
   backend.getUmpOutputs = () => [{ index: 0, id: '', name: 'Another synth' }];
   assert.notEqual(session.ports().outputs[0].id, before); session.destroy();
 });
+test('a failed SysEx packet abandons the rest of that message but not the next one', () => {
+  const { backend, session, sends, call, connect } = setup(); const output = connect('a', true).outputs[0].id;
+  call('a', 'open', { port: output });
+  const original = backend.sendUmp; let failures = 1;
+  backend.sendUmp = (id, words) => { if ((words[0] >>> 20 & 15) === 2 && failures-- > 0) throw new Error('driver busy'); original(id, words); };
+  const packet = (status, group = 0) => [((0x30000000 | group << 24 | status << 20 | 6 << 16) >>> 0), 0];
+  call('a', 'send', { port: output, words: packet(1) });
+  assert.throws(() => call('a', 'send', { port: output, words: packet(2) }), /busy/);
+  assert.throws(() => call('a', 'send', { port: output, words: packet(2) }), /abandoned/);
+  call('a', 'send', { port: output, words: packet(1, 1) });
+  assert.throws(() => call('a', 'send', { port: output, words: packet(3) }), /abandoned/);
+  call('a', 'send', { port: output, words: packet(0) });
+  call('a', 'send', { port: output, words: packet(1) }); call('a', 'send', { port: output, words: packet(2) }); call('a', 'send', { port: output, words: packet(3) });
+  assert.deepEqual(sends.map(words => words[0] >>> 20 & 15), [1, 1, 0, 1, 2, 3], 'only the abandoned tail was withheld');
+  session.destroy();
+});

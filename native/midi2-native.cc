@@ -43,8 +43,8 @@ static MIDIClientRef client = 0;
 static MIDIPortRef outputPort = 0;
 static bool initialize() {
     if (client) return true;
-    if (MIDIClientCreate(CFSTR("Harmoneasy"), nullptr, nullptr, &client)) return false;
-    if (MIDIOutputPortCreate(client, CFSTR("Harmoneasy Output"), &outputPort)) { MIDIClientDispose(client); client = 0; return false; }
+    if (MIDIClientCreate(CFSTR("MIDI 2 Bridge"), nullptr, nullptr, &client)) return false;
+    if (MIDIOutputPortCreate(client, CFSTR("MIDI 2 Bridge Output"), &outputPort)) { MIDIClientDispose(client); client = 0; return false; }
     return true;
 }
 #endif
@@ -248,7 +248,7 @@ static napi_value Open(napi_env env, napi_callback_info info) {
 #elif __APPLE__
     MIDIPortRef in;
     Input* ptr = port.get();
-    if (MIDIInputPortCreateWithProtocol(client, CFSTR("Harmoneasy UMP Input"), kMIDIProtocol_2_0, &in,
+    if (MIDIInputPortCreateWithProtocol(client, CFSTR("MIDI 2 Bridge UMP Input"), kMIDIProtocol_2_0, &in,
         ^(const MIDIEventList* events, void*) {
             const MIDIEventPacket* packet = &events->packet[0];
             for (UInt32 i = 0; i < events->numPackets; ++i) {

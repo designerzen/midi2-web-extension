@@ -31,7 +31,7 @@ class Session {
       const url = new URL(message.origin);
       if (url.origin !== message.origin || !(url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error('A secure origin is required');
       if (this.clients.has(message.client)) this.disconnect(message.client);
-    this.clients.set(message.client, { origin: message.origin, sysex: message.sysex === true, ports: new Set(), notes: new Map(), sustain: new Map() });
+    this.clients.set(message.client, { origin: message.origin, sysex: message.sysex === true, ports: new Set(), notes: new Map(), sustain: new Map(), abandoned: new Set() });
       return { ...this.ports(), capabilities: this.backend.getCapabilities(), hostTime: this.clock() };
     }
     const client = this.requireClient(message);
@@ -81,8 +81,22 @@ class Session {
   clear(client, port) {
     for (const [timer, item] of this.queue) if (item.client === client && (!port || item.port === port)) { clearTimeout(timer); this.queue.delete(timer); }
   }
+  // A SysEx message is useless once one packet is lost, so after a failure the rest of
+  // it is dropped instead of sent as a corrupt tail. The next message starts afresh.
+  transmit(client, device, words) {
+    const type = words[0] >>> 28;
+    if (type !== 3 && type !== 5) return this.backend.sendUmp(device.nativeIndex, words);
+    const key = `${device.id}:${type}:${words[0] >>> 24 & 15}`, status = words[0] >>> 20 & 15, abandoned = client.abandoned;
+    if (status <= 1) abandoned.delete(key);
+    if (abandoned.has(key)) {
+      if (status === 3) abandoned.delete(key);
+      throw new Error('SysEx transfer abandoned after an earlier failure');
+    }
+    try { this.backend.sendUmp(device.nativeIndex, words); }
+    catch (error) { if (status === 1 || status === 2) abandoned.add(key); throw error; }
+  }
   send(client, device, words) {
-    this.backend.sendUmp(device.nativeIndex, words);
+    this.transmit(client, device, words);
     const type = words[0] >>> 28, kind = words[0] >>> 20 & 15;
     if ([2, 4].includes(type) && kind === 11 && (words[0] >>> 8 & 127) === 64) {
       const key = `${device.id}:${words[0] >>> 24 & 15}:${words[0] >>> 16 & 15}`;
