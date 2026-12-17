@@ -15,7 +15,9 @@ const ICON_PATHS = {
   download: [['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['polyline', { points: '7 10 12 15 17 10' }], ['line', { x1: '12', y1: '15', x2: '12', y2: '3' }]],
   sun: [['circle', { cx: '12', cy: '12', r: '4' }], ['path', { d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41' }]],
   moon: [['path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]],
-  contrast: [['circle', { cx: '12', cy: '12', r: '9' }], ['path', { d: 'M12 3v18a9 9 0 0 0 0-18z' }]]
+  contrast: [['circle', { cx: '12', cy: '12', r: '9' }], ['path', { d: 'M12 3v18a9 9 0 0 0 0-18z' }]],
+  search: [['circle', { cx: '10', cy: '10', r: '7' }], ['path', { d: 'm15 15 6 6' }]],
+  external: [['path', { d: 'M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5' }]]
 };
 
 function makeIcon(name, filled = false) {
@@ -135,15 +137,6 @@ function tag(text, cls = 'pill-tag') {
   return el;
 }
 
-// A device with both directions is one entry.
-function devices(inputs, outputs) {
-  const found = new Map();
-  for (const [direction, list] of [['In', inputs], ['Out', outputs]]) {
-    for (const { name } of list) found.set(name, new Set(found.get(name)).add(direction));
-  }
-  return [...found].map(([name, directions]) => [name, [...directions]]);
-}
-
 function headline(server, capabilities) {
   if (!server.listening) return [server.error ? 'bad' : '', server.error || 'Starting…'];
   if (capabilities.error) return ['bad', 'MIDI is unavailable'];
@@ -154,7 +147,7 @@ function headline(server, capabilities) {
 
 async function refresh() {
   try {
-    const { capabilities, inputs, outputs, mock, server, connections, settings, updates, instrument, packaged, extensionFolder, launcherError } = await window.bridge.status();
+    const { capabilities, devices, deviceLookupError, mock, server, connections, settings, updates, instrument, packaged, extensionFolder, launcherError } = await window.bridge.status();
     renderConnections(connections, server);
     const [tone, text] = headline(server, capabilities);
     find('dot').className = `dot ${tone}`.trim();
@@ -178,13 +171,7 @@ async function refresh() {
       ['Deny', () => window.bridge.deny(request.id), '', 'x']
     ));
 
-    const deviceList = devices(inputs, outputs);
-    const countPill = find('devices-count');
-    if (countPill) {
-      countPill.textContent = count(deviceList.length, 'device');
-      countPill.className = deviceList.length ? 'pill live' : 'pill';
-    }
-    list('devices', deviceList, ([name, dirs]) => row(name, dirs.map(d => tag(d))), 'No MIDI devices found');
+    renderDevices(devices, deviceLookupError);
 
     renderInstrument(instrument);
 
@@ -477,5 +464,6 @@ for (const box of document.querySelectorAll('[data-part]')) {
 
 initTabs();
 initTheme();
+initDevicePicker();
 window.bridge.onChange(refresh);
 refresh();

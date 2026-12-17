@@ -236,3 +236,24 @@
 .say-controls input { flex: 1; min-width: 0; }
 .say-form p { margin: 0; }
 .say-form p:empty { display: none; }
+
+/* Device information stays collapsed until requested. */
+#devices > .device-item { display: block; padding: 0; }
+.device-item > details { width: 100%; }
+.device-copy { display: grid; flex: 1; min-width: 0; gap: var(--space-1); }
+.device-caption { font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--text-secondary); overflow-wrap: anywhere; }
+.device-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: flex-end; max-width: 40%; }
+.device-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0 var(--space-3); font-size: var(--text-sm); }
+.device-body p { margin: 0; overflow-wrap: anywhere; }
+.device-body > details { width: 100%; }
+.device-body button { max-width: 100%; white-space: normal; text-align: left; }
+#device-picker { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: var(--space-4); background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); overflow-y: auto; }
+#device-picker::backdrop { background: rgb(0 0 0 / 65%); }
+#device-picker .card-header { margin-bottom: var(--space-2); }
+#device-picker-port { overflow-wrap: anywhere; }
+#device-search-results > .device-search-item { align-items: flex-start; flex-wrap: wrap; }
+.device-search-item > div { flex: 1 1 190px; min-width: 0; }
+.device-search-item p { margin: var(--space-1) 0 0; }
+.device-search-item > button { flex-shrink: 0; }
+.device-body button, .device-search-item > button, #device-picker-close { min-height: var(--target-min); }
+#device-picker-close { min-width: var(--target-min); }

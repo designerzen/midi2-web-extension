@@ -24,6 +24,30 @@ async function main() {
   assert.ok(tray && !tray.isDestroyed(), 'tray icon was not created');
   assert.equal(await run('typeof require'), 'undefined');
   await until(async () => (await run('document.querySelector("#server").textContent')).startsWith('Ready'), 'server status');
+  // Exercise the real preload IPC and bundled catalogue without network/hardware.
+  assert.equal(await run('document.querySelectorAll("#devices > li").length'), 1);
+  await run('document.querySelector("#devices summary").click()');
+  await until(() => run('!!document.querySelector(".device-body button")'), 'profile lookup button');
+  await run('document.querySelector(".device-body > button").click()');
+  assert.equal(await run('document.querySelector("#device-picker").open'), true);
+  assert.equal(await run('document.activeElement.id'), 'device-query');
+  await run('document.querySelector("#device-query").value = "korg minilogue"; document.querySelector("#device-query").dispatchEvent(new Event("input"))');
+  await until(() => run('document.querySelector("#device-search-results strong")?.textContent === "Korg minilogue"'), 'catalogue search');
+  await run('document.querySelector("#device-search-results button").click()');
+  await until(() => run('!document.querySelector("#device-picker").open && document.querySelector(".device-caption").textContent.includes("Selected profile")'), 'manual profile selection');
+  await until(() => run('document.querySelector(".device-body").textContent.includes("MIDI Tx CC")'), 'device setup notes');
+  assert.ok(fs.readFileSync(path.join(data, 'device-profiles.json'), 'utf8').includes('korg-minilogue'));
+  const getInputs = server.backend.getUmpInputs;
+  server.backend.getUmpInputs = () => [...getInputs(), { id: 'smoke-keyboard', name: 'MPK mini 3', index: 12, protocol: 1 }];
+  await until(() => run('document.querySelectorAll("#devices > li").length === 2'), 'hot-plug device row');
+  assert.ok(await run('document.querySelector("#devices").textContent.includes("Akai MPK mini mk3") && document.querySelector("#devices").textContent.includes("New")'));
+  assert.equal(await run('document.querySelector("#devices details").open'), true);
+  await run('document.querySelector(".device-body > button").focus(); window.focusedDeviceButton = document.activeElement; refresh()');
+  assert.equal(await run('document.activeElement === window.focusedDeviceButton && document.activeElement.isConnected'), true);
+  server.backend.getUmpInputs = getInputs;
+  await until(() => run('document.querySelectorAll("#devices > li").length === 1'), 'device removal');
+  await run('[...document.querySelectorAll(".device-body > button")].find(button => button.textContent === "Use automatic match").click()');
+  await until(() => run('document.querySelector(".device-caption").textContent.includes("Not identified")'), 'automatic lookup reset');
   assert.equal(state.indicator.state, 'red');
   const client = await connect(server.port);
   const pairing = await client.next(message => message.type === 'pairing');
@@ -78,7 +102,7 @@ async function main() {
   await until(async () => (await run('document.querySelector("#assist-last").textContent')) === 'filter open', 'the assistive text to be sent');
   await run('document.querySelector("#inst-toggle").click()');
   await until(() => run('document.querySelector("#monitor").hidden'), 'the monitor to hide after stopping');
-  console.log('Desktop smoke passed: tray, isolated renderer, pairing, MIDI session, window behaviour, network sharing toggle, QR codes, copied setup address and receiver disconnection.');
+  console.log('Desktop smoke passed: device lookup, saved profiles, hot-plug identification, focus retention, tray, pairing, MIDI session, network sharing and QR codes.');
 }
 main().then(() => { clearTimeout(timeout); app.quit(); }, error => { console.error(error); app.exit(1); });
 app.on('quit', () => { try { fs.rmSync(data, { recursive: true, force: true }); } catch {} });

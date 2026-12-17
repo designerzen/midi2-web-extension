@@ -335,6 +335,7 @@ button svg {
 
 select,
 input[type="number"],
+input[type="search"],
 input[type="text"] {
   width: 100%;
   min-height: var(--target-min);
@@ -351,6 +352,7 @@ input[type="text"] {
 
 select:hover:not(:disabled),
 input[type="number"]:hover:not(:disabled),
+input[type="search"]:hover:not(:disabled),
 input[type="text"]:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
@@ -747,6 +749,7 @@ details[open] > summary::after {
   button,
   select,
   input[type="number"],
+  input[type="search"],
   input[type="text"],
   .pill,
   .chip,

@@ -188,6 +188,9 @@ importers:
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@7.2.0)
+      midi-devices:
+        specifier: https://codeload.github.com/designerzen/midi-devices/tar.gz/8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408
+        version: https://codeload.github.com/designerzen/midi-devices/tar.gz/8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -895,6 +898,11 @@ packages:
 
   mediabunny@1.66.5:
     resolution: {integrity: sha512-g2H+TdA0cKszM4ZKae9JszxWKLUpmte1Je/F9TY5Et0uO9a6k82V7HGrI3X9RT6ILFOK3Vi2nB9SjifWn5yyPw==}
+
+  midi-devices@https://codeload.github.com/designerzen/midi-devices/tar.gz/8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408:
+    resolution: {gitHosted: true, integrity: sha512-dIcberakhwFChh95k0inrH3Mua2cnxG6Bb+SCEDuAhmvdakDLCv7ku0CxwlCNIWxAvco7vtVBeAUZc1kd7l2DA==, tarball: https://codeload.github.com/designerzen/midi-devices/tar.gz/8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408}
+    version: 1.1.0
+    engines: {node: '>=22'}
 
   mime-db@1.52.0:
     resolution: {integrity: sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg==}
@@ -2255,6 +2263,8 @@ snapshots:
     dependencies:
       '@types/dom-mediacapture-transform': 0.1.12
       '@types/dom-webcodecs': 0.1.13
+
+  midi-devices@https://codeload.github.com/designerzen/midi-devices/tar.gz/8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408: {}
 
   mime-db@1.52.0: {}
 

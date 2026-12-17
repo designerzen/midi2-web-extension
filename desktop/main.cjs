@@ -15,18 +15,24 @@ const { Updates, updateMode } = require('./updater.cjs');
 const { isPage } = require('./trust.cjs');
 const { TrayIndicator, trayState } = require('./tray-state.cjs');
 const { QUIT_CODE } = require('../shared/protocol.cjs');
+const { DeviceLookup } = require('./device-lookup.cjs');
 const page = path.join(__dirname, 'index.html');
 const mock = process.env.MIDI2_BRIDGE_MOCK === '1';
 const smoke = process.env.MIDI2_BRIDGE_SMOKE === '1';
 const monitor = new OutputMonitor();
 const reader = new AssistiveReader();
 let tap = null;
+let deviceLookup, deviceLookupError = null, lastDevices;
 reader.on('text', message => {
   if (state.window && !state.window.isDestroyed()) state.window.webContents.send('assistive-text', message);
 });
 // Reading devices is opt-in: on Windows an open input can be unavailable to other programs.
 function watchDevices() {
-  try { tap?.watch(state.settings.readDevices ? tap.getUmpInputs() : []); }
+  try {
+    tap?.watch(state.settings.readDevices ? tap.getUmpInputs() : []);
+    const devices = JSON.stringify(deviceLookup.connected(backend.getUmpInputs(), backend.getUmpOutputs()));
+    if (devices !== lastDevices) { lastDevices = devices; update(); }
+  }
   catch (error) { console.error('Cannot read MIDI inputs:', error.message); }
 }
 const state = { window: null, tray: null, server: null, settings: null, updates: null, instrument: null, indicator: null };
@@ -159,7 +165,7 @@ async function status() {
   }
   const server = state.server.status();
   const connections = server.listening ? await connectionCards(server.port, server.networkSharing) : [];
-  return { capabilities, inputs, outputs, mock, server, connections, settings: state.settings, updates: state.updates.status(), instrument: state.instrument?.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
+  return { capabilities, inputs, outputs, devices: deviceLookup.connected(inputs, outputs), deviceLookupError, mock, server, connections, settings: state.settings, updates: state.updates.status(), instrument: state.instrument?.status(), packaged: app.isPackaged, extensionFolder: extensionFolder(), launcherError };
 }
 function handle(channel, action) {
   ipcMain.handle(channel, (event, value) => {
@@ -171,6 +177,9 @@ async function start() {
   const data = app.getPath('userData');
   settingsFile = path.join(data, 'settings.json');
   state.settings = preferences.load(settingsFile);
+  deviceLookup = new DeviceLookup({ file: path.join(data, 'device-profiles.json') });
+  try { await deviceLookup.load(); }
+  catch (error) { deviceLookupError = 'Device catalogue unavailable. Reinstall the app to restore profile lookup.'; console.error('Device catalogue:', error.message); }
   store = new PairingStore(path.join(data, 'pairings.json'));
   state.instrument = new MockInstrument({ enabled: !smoke, mpe: true, assistiveText: true });
   state.instrument.on('change', update);
@@ -200,6 +209,14 @@ async function start() {
   handle('deny', id => state.server.deny(id));
   handle('revoke', origin => state.server.revoke(origin));
   handle('settings', changeSettings);
+  handle('device-search', query => deviceLookup.search(query));
+  handle('device-profile', id => deviceLookup.profile(id));
+  handle('device-select', ({ key, profileId }) => {
+    const ports = deviceLookup.connected(backend.getUmpInputs(), backend.getUmpOutputs());
+    deviceLookup.select(ports.find(port => port.key === key), profileId);
+    update();
+  });
+  handle('device-documentation', ({ id, index }) => shell.openExternal(deviceLookup.documentationUrl(id, index)));
   handle('extension-folder', async () => { const problem = await shell.openPath(extensionFolder()); if (problem) throw new Error(problem); });
   handle('copy-extensions-address', () => clipboard.writeText('chrome://extensions'));
   handle('copy-connection-address', async address => {

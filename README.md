@@ -166,6 +166,14 @@ await midi.close(); // releases this access's ports and scheduled messages
 
 Automated tests cover the WebSocket server and pairing, the real service worker against that server, malformed UMP, raw precision, MIDI byte conversion, SysEx permissions, shared ownership, scheduling and cancellation, hot-unplug, note and sustain cleanup, device allowlists, the page API and the library. The Electron smoke covers the tray, window and pairing UI; the Chromium acceptance test covers real extension injection, loopback, reconnection and revocation; the package smoke checks that the packaged app opens the native backend. Hardware MIDI 2.0 loopback remains unverified.
 
+## Device identification
+
+The desktop Bridge tab looks up devices already present at startup and checks for newly connected ports every two seconds. Expand a device row for its matched profile, abilities, setup notes, manuals and native port details. New connections receive a temporary **New** badge and a screen-reader announcement.
+
+Choose **Look up profile** (or **Change profile**) to search the bundled [midi-devices catalogue](https://github.com/designerzen/midi-devices). Lookup runs offline and does not open MIDI inputs or send probe messages. Manual choices are stored in `device-profiles.json` in the app's user-data folder when a unique stable port ID is available; otherwise they last for that connection. **Use automatic match** clears an override. A selected profile supplies reference information; it does not change routing or send configuration to hardware. Generic interfaces and DIN-connected instruments may need manual selection.
+
+The catalogue is pinned to source commit `8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408` as a production dependency, including its matching code and 252 profiles. Its code, data and artwork are licensed under **AGPL-3.0-only**; the dependency includes its licence. No sibling repository is required at runtime or modified by this integration.
+
 ## Native source provenance
 
 `native/midi2-native.cc`, `native/windows-midi-services.h`, and `native/ump-packet.h` were adapted from the user's sibling `harmoneasy/app/harmoneasy/electron/native` directory. `host/composer/` vendors the built ESM library from the sibling `audiobus-input-composer` repository (`https://github.com/designerzen/audiobus-input-composer`). No sibling project was modified. PhotoSYNTH's Windows and CoreMIDI backends informed the investigation; PhotoSYNTH code was not copied. Confirm the native source's redistribution rights before publishing this repository or distributing it independently; no new license is asserted here.

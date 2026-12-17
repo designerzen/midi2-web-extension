@@ -101,6 +101,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "midi-devices": "https://codeload.github.com/designerzen/midi-devices/tar.gz/8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408",
     "qrcode": "^1.5.4",
     "ws": "^8.23.1"
   },

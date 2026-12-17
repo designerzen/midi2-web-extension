@@ -84,6 +84,8 @@
           <span id="devices-count" class="pill">0 devices</span>
         </div>
         <ul id="devices" class="item-list"></ul>
+        <p id="device-catalogue-error" class="muted" hidden></p>
+        <p id="device-announcement" class="sr-only" role="status" aria-live="polite"></p>
       </section>
 
       <section class="card" aria-labelledby="browsers-title">
@@ -361,6 +363,21 @@
     </footer>
   </main>
 
+  <dialog id="device-picker" aria-labelledby="device-picker-title" aria-describedby="device-picker-port">
+    <div class="card-header">
+      <h2 id="device-picker-title" class="card-title">Identify device</h2>
+      <button id="device-picker-close" type="button" class="ghost compact" aria-label="Close device lookup"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
+    </div>
+    <p id="device-picker-port" class="muted"></p>
+    <label class="field" for="device-query">Search by manufacturer or model
+      <input id="device-query" type="search" maxlength="120" autocomplete="off" placeholder="e.g. Korg minilogue">
+    </label>
+    <p id="device-search-status" class="muted" role="status" aria-live="polite"></p>
+    <p id="device-picker-error" class="banner banner-danger" role="alert"></p>
+    <ul id="device-search-results" class="item-list"></ul>
+    <p class="muted">Profiles from midi-devices. A MIDI interface name cannot identify the instrument plugged into its DIN sockets.</p>
+  </dialog>
+  <script src="device-ui.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
