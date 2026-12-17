@@ -1,6 +1,7 @@
 {
   "name": "midi2-web-extension",
   "version": "0.4.1",
+  "license": "AGPL-3.0-only",
   "private": true,
   "description": "Tray-resident native MIDI 2.0 bridge for websites",
   "main": "desktop/main.cjs",

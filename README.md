@@ -172,7 +172,9 @@ The desktop Bridge tab looks up devices already present at startup and checks fo
 
 Choose **Look up profile** (or **Change profile**) to search the bundled [midi-devices catalogue](https://github.com/designerzen/midi-devices). Lookup runs offline and does not open MIDI inputs or send probe messages. Manual choices are stored in `device-profiles.json` in the app's user-data folder when a unique stable port ID is available; otherwise they last for that connection. **Use automatic match** clears an override. A selected profile supplies reference information; it does not change routing or send configuration to hardware. Generic interfaces and DIN-connected instruments may need manual selection.
 
-The catalogue is pinned to source commit `8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408` as a production dependency, including its matching code and 252 profiles. Its code, data and artwork are licensed under **AGPL-3.0-only**; the dependency includes its licence. No sibling repository is required at runtime or modified by this integration.
+This project is licensed under **AGPL-3.0-only** (see `LICENSE`).
+
+The catalogue is pinned to source commit `8158121e3f01b2d6f1fabbc6fa8684c2a9dd4408` as a production dependency, including its matching code and 252 profiles. Its code, data and artwork are also **AGPL-3.0-only**, the same licence as this project. No sibling repository is required at runtime or modified by this integration.
 
 ## Native source provenance
 
