@@ -5,6 +5,7 @@ const { createBackend, attachVirtualInput } = require('../host/backend.cjs');
 const { MockInstrument } = require('../host/mock-instrument.cjs');
 const { OutputMonitor } = require('../host/output-monitor.cjs');
 const { AssistiveReader } = require('../host/assistive-reader.cjs');
+const { probe } = require('./probe.cjs');
 const { tapInputs } = require('../host/input-tap.cjs');
 const { BridgeServer } = require('../host/server.cjs');
 const { connectionCards } = require('../host/network.cjs');
@@ -215,6 +216,13 @@ async function start() {
     const ports = deviceLookup.connected(backend.getUmpInputs(), backend.getUmpOutputs());
     deviceLookup.select(ports.find(port => port.key === key), profileId);
     update();
+  });
+  handle('device-probe', async key => {
+    const port = deviceLookup.connected(backend.getUmpInputs(), backend.getUmpOutputs()).find(item => item.key === key);
+    const input = port?.endpoints.find(e => e.direction === 'In'), output = port?.endpoints.find(e => e.direction === 'Out');
+    if (!input || !output) throw new Error('This device needs both an input and an output to be asked.');
+    const busy = item => state.settings.readDevices || [...(state.server.session?.owners.values() || [])].some(owners => owners.device.type === 'input' && owners.device.nativeIndex === item.index);
+    return probe({ backend, input, output, busy });
   });
   handle('device-documentation', ({ id, index }) => shell.openExternal(deviceLookup.documentationUrl(id, index)));
   handle('extension-folder', async () => { const problem = await shell.openPath(extensionFolder()); if (problem) throw new Error(problem); });

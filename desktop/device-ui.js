@@ -91,12 +91,34 @@ async function loadDeviceDetails(row) {
     technical.append(deviceText('summary', 'Port details'));
     for (const endpoint of port.endpoints) technical.append(deviceText('p', `${endpoint.direction} · MIDI ${endpoint.protocol || 'unknown'} · ${endpoint.id || 'No stable ID'} · index ${endpoint.index}`, 'muted'));
     body.append(technical);
+    if (port.directions.includes('In') && port.directions.includes('Out') && port.endpoints.every(e => e.protocol === 2)) body.append(probeSection(port));
     if (!row.error) body.append(deviceButton(profile ? 'Change profile' : 'Look up profile', 'search', () => openDevicePicker(row.port)));
     if (port.source === 'manual') body.append(deviceButton('Use automatic match', 'check', () => attempt(() => window.bridge.deviceSelect({ key: port.key, profileId: null }))));
   } catch (error) {
     row.loaded = false;
     body.replaceChildren(deviceText('p', error.message, 'muted'));
   }
+}
+
+// Sends messages to the hardware, so it only runs on request.
+function probeSection(port) {
+  const box = document.createElement('div'); box.className = 'device-probe';
+  const result = deviceText('p', '', 'muted'); result.setAttribute('role', 'status');
+  const ask = deviceButton('Ask the device', 'search', async () => {
+    ask.disabled = true; result.textContent = 'Asking…';
+    try { result.replaceChildren(...describeEndpoint(await window.bridge.deviceProbe(port.key))); }
+    catch (error) { result.textContent = error.message; }
+    finally { ask.disabled = false; }
+  });
+  box.append(deviceText('p', 'Ask the device to describe itself over MIDI 2.0. This sends a few messages to the hardware.', 'muted'), ask, result);
+  return box;
+}
+function describeEndpoint(info) {
+  const lines = [info.name ? `Reports itself as ${info.name}` : 'Reports no name'];
+  if (info.identity) lines.push(`Manufacturer ID ${info.identity.manufacturer.map(b => b.toString(16).padStart(2, '0')).join(' ')}, family ${info.identity.family}, model ${info.identity.model}`);
+  for (const block of info.functionBlocks) lines.push(`Block ${block.block + 1}${block.name ? ` “${block.name}”` : ''}: ${block.direction || 'unknown direction'}, groups ${block.firstGroup + 1}–${block.firstGroup + block.groups}${block.active ? '' : ' (inactive)'}`);
+  lines.push(info.ci.length ? `MIDI-CI: ${info.ci.length} device${info.ci.length === 1 ? '' : 's'} answered${info.ci.some(d => d.categories.profiles) ? ', profiles supported' : ''}` : 'MIDI-CI: no reply');
+  return lines.map(line => { const el = document.createElement('span'); el.textContent = line; el.style.display = 'block'; return el; });
 }
 
 function openDevicePicker(port) {

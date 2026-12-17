@@ -36,6 +36,7 @@
     "files": [
       "desktop/**",
       "host/**",
+      "lib/midi2.js",
       "shared/**",
       "build/Release/*.node",
       "package.json",
